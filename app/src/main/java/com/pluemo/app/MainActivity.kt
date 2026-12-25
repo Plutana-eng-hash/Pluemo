@@ -146,7 +146,7 @@ fun PluemoApp() {
         }
     }
 
-    selected?.let { entry ->
+    MaterialTheme(colorScheme = darkColorScheme(primary = Mint, onPrimary = Ink, background = Ink, surface = Panel, onSurface = Paper, onBackground = Paper, secondary = Color(0xFF9AB8FF))) {\n    selected?.let { entry ->
         val system = ConsoleCatalog.systemForFileName(entry.name)
         AlertDialog(
             onDismissRequest = { selected = null },
