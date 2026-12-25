@@ -220,12 +220,7 @@ private fun HomeScreen(
             }
         }
         item { SectionHeading("Explore systems", "10 systems") }
-        items(ConsoleCatalog.systems.take(6)) { system -> ConsoleCard(system, onClick = { onConsole(system) }) }
-        item {
-            Text("More systems", color = Mint, modifier = Modifier.clickable {
-                onConsole(ConsoleCatalog.systems[6])
-            }.padding(vertical = 4.dp))
-        }
+        items(ConsoleCatalog.systems) { system -> ConsoleCard(system, onClick = { onConsole(system) }) }
     }
 }
 
