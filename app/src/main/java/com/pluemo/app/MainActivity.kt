@@ -542,7 +542,7 @@ private fun launchWithRetroArch(context: Context, entry: GameEntry, system: Cons
             return "Install RetroArch first. Then open it and use Online Updater → Core Downloader to install the ${system.name} core."
         }
         val source = Uri.parse(entry.uri)
-        val displayName = entry.name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
+        val displayName = System.currentTimeMillis().toString() + "_" + entry.name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
         val sharedPath: String
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
