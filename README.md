@@ -44,7 +44,7 @@ The importer currently recognizes extensions, not internal ROM headers or crypto
 
 ## Controls and accessibility
 
-Settings expose on-screen-control visibility and opacity preferences for a future player surface. There is no active gameplay surface, so no touch input is sent to an emulator. The Compose UI uses high-contrast dark surfaces and standard Material touch components. Device landscape orientation is allowed. Reduced-motion system preferences are not yet wired to custom animation; this release uses no essential motion effects.
+Settings expose on-screen-control visibility and opacity preferences for a future player surface. There is no active gameplay surface, so no touch input is sent to an emulator. The Compose UI uses high-contrast dark surfaces and standard Material touch components. Device landscape orientation is allowed. The navigation fade transition is disabled when Android's system animator duration scale is set to zero.
 
 ## Build locally
 
