@@ -156,7 +156,7 @@ fun PluemoApp() {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(entry.console, color = Mint, fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (system?.status == SupportStatus.PLANNED) {
+                        if (entry.uri.isBlank() || system?.status == SupportStatus.PLANNED) {
                             "This console is listed for discovery, but a compatible emulator core has not been integrated."
                         } else {
                             "The game is in your library, but Pluemo does not yet include an emulator runtime. Gameplay is unavailable in this release."
