@@ -4,10 +4,17 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -52,6 +59,7 @@ fun PluemoApp() {
     var notice by remember { mutableStateOf<String?>(null) }
     var controlsVisible by remember { mutableStateOf(prefs.getBoolean("controls", true)) }
     var opacity by remember { mutableFloatStateOf(prefs.getFloat("opacity", 0.72f)) }
+    val reduceMotion = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -111,6 +119,10 @@ fun PluemoApp() {
             AnimatedContent(
                 targetState = page,
                 modifier = Modifier.fillMaxSize().padding(padding),
+                transitionSpec = {
+                    if (reduceMotion) EnterTransition.None.togetherWith(ExitTransition.None)
+                    else fadeIn(tween(180)).togetherWith(fadeOut(tween(120)))
+                },
                 label = "destination"
             ) { destination ->
                 when (destination) {
@@ -146,7 +158,8 @@ fun PluemoApp() {
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = Mint, onPrimary = Ink, background = Ink, surface = Panel, onSurface = Paper, onBackground = Paper, secondary = Color(0xFF9AB8FF))) {\n    selected?.let { entry ->
+    MaterialTheme(colorScheme = darkColorScheme(primary = Mint, onPrimary = Ink, background = Ink, surface = Panel, onSurface = Paper, onBackground = Paper, secondary = Color(0xFF9AB8FF))) {
+        selected?.let { entry ->
         val system = ConsoleCatalog.systemForFileName(entry.name)
         AlertDialog(
             onDismissRequest = { selected = null },
@@ -168,6 +181,7 @@ fun PluemoApp() {
             },
             confirmButton = { TextButton(onClick = { selected = null }) { Text("Got it", color = Mint) } }
         )
+        }
     }
 }
 
