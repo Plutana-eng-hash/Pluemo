@@ -29,4 +29,19 @@ class ConsoleCatalogTest {
         val mapped = ConsoleCatalog.systems.flatMap { system -> system.extensions.filter { it != "bin" }.map { it to system.id } }
         assertEquals(mapped.size, mapped.map { it.first }.toSet().size)
     }
+    @Test fun configuredRetroArchCoresExistForInitialPlayerSystems() {
+        val expected = mapOf(
+            "nes" to "nestopia_libretro_android.so",
+            "gb" to "gambatte_libretro_android.so",
+            "gba" to "mgba_libretro_android.so",
+            "snes" to "snes9x_libretro_android.so",
+            "megadrive" to "genesis_plus_gx_libretro_android.so",
+            "mastersystem" to "genesis_plus_gx_libretro_android.so",
+            "gamegear" to "genesis_plus_gx_libretro_android.so",
+            "pcengine" to "mednafen_pce_fast_libretro_android.so"
+        )
+        expected.forEach { (id, core) ->
+            assertEquals(core, ConsoleCatalog.systems.first { it.id == id }.retroArchCore)
+        }
+    }
 }
