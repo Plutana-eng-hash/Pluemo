@@ -10,6 +10,8 @@ class ConsoleCatalogTest {
     @Test fun rejectsUnknownOrMissingExtensions() {
         assertNull(ConsoleCatalog.systemForFileName("readme.txt"))
         assertNull(ConsoleCatalog.systemForFileName("no-extension"))
+        assertNull(ConsoleCatalog.systemForFileName("unknown.bin"))
+        assertNull(ConsoleCatalog.systemForFileName("disc.iso"))
     }
     @Test fun plannedSystemsAreNotPlayable() {
         assertEquals(SupportStatus.PLANNED, ConsoleCatalog.systems.first { it.id == "ps1" }.status)
