@@ -518,6 +518,11 @@ private fun importCompletedDownloads(context: Context, existing: List<GameEntry>
     return "Added $imported game(s). $waiting still downloading. $failed failed or unavailable."
 }
 
+private fun findRetroArchPackage(context: Context): String? {
+    return listOf("com.retroarch", "com.retroarch.aarch64", "com.retroarch.ra32").firstOrNull { packageName ->
+        try { context.packageManager.getPackageInfo(packageName, 0); true } catch (_: Exception) { false }
+    }
+}
 private fun launchWithRetroArch(context: Context, entry: GameEntry, system: ConsoleSystem): String {
     val core = system.retroArchCore ?: return "No RetroArch core mapping is available for ${system.name}."
     return try {
