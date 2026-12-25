@@ -303,7 +303,7 @@ private fun StoreScreen(onDownload: (String, String) -> Unit, onCheck: () -> Uni
                 Box {
                     OutlinedButton(onClick = { consoleMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Target console: ${selectedConsole.name}", color = Paper) }
                     DropdownMenu(expanded = consoleMenuExpanded, onDismissRequest = { consoleMenuExpanded = false }) {
-                        ConsoleCatalog.systems.forEach { system -> DropdownMenuItem(text = { Text(system.name) }, onClick = { selectedConsole = system; consoleMenuExpanded = false }) }
+                        ConsoleCatalog.systems.filter { it.retroArchCore != null }.forEach { system -> DropdownMenuItem(text = { Text(system.name) }, onClick = { selectedConsole = system; consoleMenuExpanded = false }) }
                     }
                 }
                 OutlinedTextField(value = url, onValueChange = { url = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Direct HTTPS download URL") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Paper, unfocusedTextColor = Paper, focusedBorderColor = Mint, unfocusedBorderColor = Muted, focusedLabelColor = Mint, unfocusedLabelColor = Muted))
@@ -556,8 +556,7 @@ private fun launchWithRetroArch(context: Context, entry: GameEntry, system: Cons
             val targetUri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: throw IllegalStateException("Could not create shared game file")
             try {
-                val input = if (source.scheme == "file") FileInputStream(File(source.path ?: error("Missing file path"))) else context.contentResolver.openInputStream(source)
-                    ?: throw IllegalStateException("Could not open game file")
+                val input = if (source.scheme == "file") FileInputStream(File(source.path ?: error("Missing file path"))) else (context.contentResolver.openInputStream(source) ?: throw IllegalStateException("Could not open game file"))
                 input.use { inputStream -> context.contentResolver.openOutputStream(targetUri, "w").use { output ->
                     requireNotNull(output) { "Could not write shared game file" }
                     inputStream.copyTo(output)
