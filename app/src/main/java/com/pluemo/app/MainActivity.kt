@@ -343,7 +343,15 @@ private fun MoreScreen(onDebug: () -> Unit, onSettings: () -> Unit) {
         OutlinedButton(onClick = onDebug, modifier = Modifier.fillMaxWidth()) { Text("Diagnostics", color = Paper) }
         Text("Player", color = Paper, fontWeight = FontWeight.SemiBold)
         Text("Pluemo uses RetroArch as an external player. Install it, then download the matching console core inside RetroArch using Online Updater → Core Downloader.", color = Muted, fontSize = 13.sp)
-        Button(onClick = { openExternal(context, "https://docs.libretro.com/guides/install-android/") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) { Text("Get RetroArch") }
+        Button(onClick = {
+            val pkg = findRetroArchPackage(context)
+            if (pkg != null) {
+                val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+                if (launch != null) context.startActivity(launch) else openExternal(context, "https://docs.libretro.com/guides/install-android/")
+            } else openExternal(context, "https://docs.libretro.com/guides/install-android/")
+        }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) {
+            Text(if (findRetroArchPackage(context) != null) "Open RetroArch to install cores" else "Get RetroArch")
+        }
     }
 }
 @Composable
