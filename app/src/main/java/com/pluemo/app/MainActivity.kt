@@ -67,7 +67,7 @@ object PluemoDebug {
         while (entries.size > 500) entries.removeAt(0)
         android.util.Log.i("Pluemo", message)
     }
-    fun all(): String = (listOf("Pluemo diagnostic log", "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})", "Emulator runtime: not integrated") + entries.toList()).joinToString("\n")
+    fun all(): String = (listOf("Pluemo diagnostic log", "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})", "Player: RetroArch external integration") + entries.toList()).joinToString("\n")
 }
 
 class MainActivity : androidx.activity.ComponentActivity() {
@@ -143,7 +143,7 @@ fun PluemoApp(onExit: () -> Unit) {
                         NavigationBarItem(
                             selected = page == item,
                             onClick = { page = item },
-                            icon = { Text(when (item) { "Home" -> "⌂"; "Library" -> "▤"; "Store" -> "⇩"; "More" -> "•••"; else -> "⚙" }, fontSize = 19.sp) },
+                            icon = { Text(when (item) { "Home" -> "⌂"; "Games" -> "▤"; "Store" -> "⇩"; "More" -> "•••"; else -> "⚙" }, fontSize = 19.sp) },
                             label = { Text(item) },
                             colors = NavigationBarItemDefaults.colors(selectedIconColor = Mint, selectedTextColor = Mint, indicatorColor = PanelAlt, unselectedTextColor = Muted)
                         )
@@ -358,8 +358,8 @@ private fun DebugScreen(onClear: () -> Unit) {
             OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) { Text("Clear logs", color = Paper) }
         }
         Column(Modifier.fillMaxWidth().weight(1f).background(Panel, RoundedCornerShape(14.dp)).padding(12.dp)) {
-            Text("Runtime: NOT INSTALLED", color = Warn, fontWeight = FontWeight.Bold)
-            Text("Game launch attempts are safely blocked and recorded. Downloads, imports, duplicate checks, and exit actions are logged.", color = Muted, fontSize = 12.sp)
+            Text("RetroArch player integration", color = Mint, fontWeight = FontWeight.Bold)
+            Text("Play requests are handed to RetroArch with a ROM path and mapped core. Downloads, imports, duplicate checks, and exit actions are logged.", color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(10.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(PluemoDebug.entries.reversed()) { line -> Text(line, color = Muted, fontSize = 10.sp) }
