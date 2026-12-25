@@ -342,7 +342,7 @@ private fun MoreScreen(onDebug: () -> Unit, onSettings: () -> Unit) {
         OutlinedButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) { Text("Settings", color = Paper) }
         OutlinedButton(onClick = onDebug, modifier = Modifier.fillMaxWidth()) { Text("Diagnostics", color = Paper) }
         Text("Player", color = Paper, fontWeight = FontWeight.SemiBold)
-        Text("Pluemo uses RetroArch as an external player. Install it, then download the matching console core inside RetroArch using Online Updater → Core Downloader.", color = Muted, fontSize = 13.sp)
+        Text("Pluemo uses RetroArch as its player. Install RetroArch, open Online Updater → Core Downloader, and install the core matching your console.", color = Muted, fontSize = 13.sp)
         Button(onClick = {
             val pkg = findRetroArchPackage(context)
             if (pkg != null) {
@@ -357,6 +357,7 @@ private fun MoreScreen(onDebug: () -> Unit, onSettings: () -> Unit) {
 @Composable
 private fun DebugScreen(onClear: () -> Unit) {
     val clipboard = LocalClipboardManager.current
+    val runtimeInstalled = findRetroArchPackage(LocalContext.current) != null
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("DIAGNOSTICS", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         Text("Debug console", color = Paper, fontSize = 28.sp, fontWeight = FontWeight.Bold)
@@ -366,7 +367,7 @@ private fun DebugScreen(onClear: () -> Unit) {
             OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) { Text("Clear logs", color = Paper) }
         }
         Column(Modifier.fillMaxWidth().weight(1f).background(Panel, RoundedCornerShape(14.dp)).padding(12.dp)) {
-            Text("RetroArch player integration", color = Mint, fontWeight = FontWeight.Bold)
+            Text(if (runtimeInstalled) "RetroArch installed" else "RetroArch not installed", color = if (runtimeInstalled) Mint else Warn, fontWeight = FontWeight.Bold)
             Text("Play requests are handed to RetroArch with a ROM path and mapped core. Downloads, imports, duplicate checks, and exit actions are logged.", color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(10.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -382,7 +383,7 @@ private fun SettingsScreen(controlsVisible: Boolean, onControlsChange: (Boolean)
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Settings", color = Paper, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("Simple setup for your player.", color = Muted)
-        Text("Pluemo uses RetroArch to run games. Install RetroArch, then install the matching core from its Online Updater. Pluemo passes the game file and core path to RetroArch when you press Play.", color = Muted, fontSize = 14.sp)
+        Text("Pluemo uses RetroArch to run games. Install RetroArch, then install the matching core from its Online Updater. Grant RetroArch file access if Android asks. Pluemo then passes the shared ROM path and mapped core path when you press Play.", color = Muted, fontSize = 14.sp)
         Button(onClick = { openExternal(context, "https://docs.libretro.com/guides/install-android/") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) { Text("Install or update RetroArch") }
         OutlinedButton(onClick = onDebug, modifier = Modifier.fillMaxWidth()) { Text("Diagnostics", color = Paper) }
         OutlinedButton(onClick = onExit, modifier = Modifier.fillMaxWidth()) { Text("Exit Pluemo", color = Color(0xFFFF9B9B)) }
@@ -534,10 +535,7 @@ private fun findRetroArchPackage(context: Context): String? {
 private fun launchWithRetroArch(context: Context, entry: GameEntry, system: ConsoleSystem): String {
     val core = system.retroArchCore ?: return "No RetroArch core mapping is available for ${system.name}."
     return try {
-        val packages = listOf("com.retroarch", "com.retroarch.aarch64", "com.retroarch.ra32")
-        val installed = packages.firstOrNull { packageName ->
-            try { context.packageManager.getPackageInfo(packageName, 0); true } catch (_: Exception) { false }
-        }
+        val installed = findRetroArchPackage(context)
         if (installed == null) {
             PluemoDebug.add("Play blocked: RetroArch is not installed for ${entry.name}")
             openExternal(context, "https://docs.libretro.com/guides/install-android/")
