@@ -46,6 +46,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FileInputStream
 import java.net.URLDecoder
 
 private val Ink = Color(0xFF090D16)
@@ -229,34 +230,32 @@ fun PluemoApp(onExit: () -> Unit) {
 
 @Composable
 private fun HomeScreen(games: List<GameEntry>, onLibrary: () -> Unit, onImport: () -> Unit, onGame: (GameEntry) -> Unit, onConsole: (ConsoleSystem) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("PLUEMO", color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-                    Text("Your retro corner.", color = Paper, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-                }
-                Box(Modifier.size(46.dp).background(PanelAlt, CircleShape), contentAlignment = Alignment.Center) { Text("P", color = Mint, fontSize = 23.sp, fontWeight = FontWeight.Black) }
-            }
+            Text("Pluemo", color = Paper, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text("Your games, all in one place.", color = Muted, fontSize = 14.sp)
         }
         item {
-            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("A LITTLE NOSTALGIA\nGOES A LONG WAY.", color = Paper, fontSize = 23.sp, lineHeight = 29.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Build your collection. Find authorized homebrew. Keep your games close.", color = Muted, fontSize = 14.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = onImport, colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) { Text("＋ Import games", fontWeight = FontWeight.Bold) }
-                    OutlinedButton(onClick = onLibrary) { Text("My library", color = Paper) }
-                }
+            Button(onClick = onImport, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) { Text("＋  Add a game") }
+        }
+        item { SectionHeading("Recently added", "${games.size} games") }
+        if (games.isEmpty()) item { EmptyPanel("Your library is empty", "Add a game file from your device to get started.", "Add a game", onImport) }
+        else items(games.take(5), key = { it.uri }) { game -> GameRow(game) { onGame(game) } }
+        item {
+            OutlinedButton(onClick = onLibrary, modifier = Modifier.fillMaxWidth()) { Text("Open full library", color = Paper) }
+        }
+        item {
+            Text("Systems", color = Paper, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            Text("18 console formats recognized. Playback is available through RetroArch for configured systems.", color = Muted, fontSize = 13.sp)
+        }
+        items(ConsoleCatalog.systems.filter { it.retroArchCore != null }) { system ->
+            Row(Modifier.fillMaxWidth().clickable { onConsole(system) }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(system.name, color = Paper, modifier = Modifier.weight(1f))
+                Text("RetroArch ›", color = Mint, fontSize = 12.sp)
             }
         }
-        item { SectionHeading("Your collection", "${games.size} games") }
-        if (games.isEmpty()) item { EmptyPanel("No games yet", "Import a game you are authorized to use, or browse the homebrew store.", "＋ Add your first game", onImport) }
-        else items(games.take(4), key = { it.uri }) { GameRow(it) { onGame(it) } }
-        item { SectionHeading("Explore systems", "${ConsoleCatalog.systems.size} systems") }
-        items(ConsoleCatalog.systems) { system -> ConsoleCard(system) { onConsole(system) } }
     }
 }
-
 @Composable
 private fun LibraryScreen(games: List<GameEntry>, onImport: () -> Unit, onOpen: (GameEntry) -> Unit, onRemove: (GameEntry) -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
@@ -334,6 +333,18 @@ private fun StoreSourceCard(title: String, description: String, action: String, 
     }
 }
 
+@Composable
+private fun MoreScreen(onDebug: () -> Unit, onSettings: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("More", color = Paper, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Tools and app options", color = Muted)
+        OutlinedButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) { Text("Settings", color = Paper) }
+        OutlinedButton(onClick = onDebug, modifier = Modifier.fillMaxWidth()) { Text("Diagnostics", color = Paper) }
+        Text("Player", color = Paper, fontWeight = FontWeight.SemiBold)
+        Text("Pluemo uses RetroArch as an external player. Install it, then download the matching console core inside RetroArch using Online Updater → Core Downloader.", color = Muted, fontSize = 13.sp)
+        Button(onClick = { openExternal(LocalContext.current, "https://docs.libretro.com/guides/install-android/") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) { Text("Get RetroArch") }
+    }
+}
 @Composable
 private fun DebugScreen(onClear: () -> Unit) {
     val clipboard = LocalClipboardManager.current
@@ -517,6 +528,61 @@ private fun importCompletedDownloads(context: Context, existing: List<GameEntry>
     return "Added $imported game(s). $waiting still downloading. $failed failed or unavailable."
 }
 
+private fun launchWithRetroArch(context: Context, entry: GameEntry, system: ConsoleSystem): String {
+    val core = system.retroArchCore ?: return "No RetroArch core mapping is available for ${system.name}."
+    return try {
+        val packages = listOf("com.retroarch", "com.retroarch.aarch64", "com.retroarch.ra32")
+        val installed = packages.firstOrNull { packageName ->
+            try { context.packageManager.getPackageInfo(packageName, 0); true } catch (_: Exception) { false }
+        }
+        if (installed == null) {
+            PluemoDebug.add("Play blocked: RetroArch is not installed for ${entry.name}")
+            openExternal(context, "https://docs.libretro.com/guides/install-android/")
+            return "Install RetroArch first. Then open it and use Online Updater → Core Downloader to install the ${system.name} core."
+        }
+        val source = Uri.parse(entry.uri)
+        val displayName = entry.name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
+        val sharedPath: String
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Pluemo")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val targetUri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("Could not create shared game file")
+            try {
+                val input = if (source.scheme == "file") FileInputStream(File(source.path ?: error("Missing file path"))) else context.contentResolver.openInputStream(source)
+                    ?: throw IllegalStateException("Could not open game file")
+                input.use { inputStream -> context.contentResolver.openOutputStream(targetUri, "w").use { output ->
+                    requireNotNull(output) { "Could not write shared game file" }
+                    inputStream.copyTo(output)
+                } }
+                val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                context.contentResolver.update(targetUri, done, null, null)
+            } catch (error: Exception) {
+                context.contentResolver.delete(targetUri, null, null)
+                throw error
+            }
+            sharedPath = Environment.getExternalStorageDirectory().absolutePath + "/" + Environment.DIRECTORY_DOWNLOADS + "/Pluemo/" + displayName
+        } else {
+            return "Android 10 or newer is required for the shared ROM handoff to RetroArch."
+        }
+        val corePath = "/data/data/$installed/cores/$core"
+        val intent = Intent().setClassName(installed, "com.retroarch.browser.retroactivity.RetroActivityFuture")
+            .putExtra("ROM", sharedPath)
+            .putExtra("LIBRETRO", corePath)
+            .putExtra("QUITFOCUS", true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        PluemoDebug.add("RetroArch launch requested: ${entry.name}; package=$installed; core=$core; rom=$sharedPath")
+        "Opening ${entry.name} in RetroArch. If its core is missing, install it from RetroArch → Online Updater → Core Downloader."
+    } catch (error: Exception) {
+        PluemoDebug.add("RetroArch launch failed: ${entry.name}; ${error.javaClass.simpleName}: ${error.message}")
+        "Could not launch RetroArch: ${error.message ?: "unknown error"}. Check that RetroArch and the matching core are installed."
+    }
+}
 private fun openExternal(context: Context, url: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
