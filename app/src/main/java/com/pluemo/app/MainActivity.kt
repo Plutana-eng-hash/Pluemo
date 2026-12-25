@@ -2,12 +2,15 @@ package com.pluemo.app
 
 import android.app.DownloadManager
 import android.content.Context
+import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.provider.MediaStore
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -91,6 +94,7 @@ fun PluemoApp(onExit: () -> Unit) {
         when {
             selected != null -> selected = null
             showExit -> showExit = false
+            page == "Debug" || page == "Settings" -> page = "More"
             page != "Home" -> page = "Home"
             else -> {
                 PluemoDebug.add("Back pressed at Home; exit confirmation displayed")
@@ -134,11 +138,11 @@ fun PluemoApp(onExit: () -> Unit) {
             containerColor = Ink,
             bottomBar = {
                 NavigationBar(containerColor = Panel, contentColor = Paper) {
-                    listOf("Home", "Library", "Store", "Debug", "Settings").forEach { item ->
+                    listOf("Home", "Library", "Store", "More").forEach { item ->
                         NavigationBarItem(
                             selected = page == item,
                             onClick = { page = item },
-                            icon = { Text(when (item) { "Home" -> "⌂"; "Library" -> "▤"; "Store" -> "⇩"; "Debug" -> "⌁"; else -> "⚙" }, fontSize = 19.sp) },
+                            icon = { Text(when (item) { "Home" -> "⌂"; "Library" -> "▤"; "Store" -> "⇩"; "More" -> "•••"; else -> "⚙" }, fontSize = 19.sp) },
                             label = { Text(item) },
                             colors = NavigationBarItemDefaults.colors(selectedIconColor = Mint, selectedTextColor = Mint, indicatorColor = PanelAlt, unselectedTextColor = Muted)
                         )
@@ -175,6 +179,7 @@ fun PluemoApp(onExit: () -> Unit) {
                         onOpen = { url -> openExternal(context, url) }
                     )
                     "Debug" -> DebugScreen(onClear = { PluemoDebug.entries.clear(); PluemoDebug.add("Log cleared") })
+                    "More" -> MoreScreen(onDebug = { page = "Debug" }, onSettings = { page = "Settings" })
                     else -> SettingsScreen(controlsVisible, { controlsVisible = it; prefs.edit().putBoolean("controls", it).apply() }, opacity, { opacity = it; prefs.edit().putFloat("opacity", it).apply() }, onDebug = { page = "Debug" }, onExit = { showExit = true })
                 }
             }
@@ -189,17 +194,21 @@ fun PluemoApp(onExit: () -> Unit) {
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(entry.console, color = Mint, fontWeight = FontWeight.SemiBold)
-                        Text("File status: ${if (entry.uri.isBlank()) "console catalogue entry" else "imported into library"}", color = Muted)
-                        Text("Runtime status: unavailable — no emulator core is integrated in this build.", color = Warn)
-                        Text("A launch test is recorded in diagnostics. It will not pretend to start a game without a real emulator.", color = Muted, fontSize = 13.sp)
+                        Text("File status: ${if (entry.uri.isBlank()) "console catalogue entry" else "in your library"}", color = Muted)
+                        val runtime = system?.retroArchCore
+                        Text(if (runtime != null) "Player: RetroArch · core: ${runtime.removeSuffix("_libretro_android.so")}" else "Player: not configured for this console", color = if (runtime != null) Mint else Warn)
+                        Text(if (entry.uri.isBlank()) "Choose a game from your library to play." else "Pluemo opens RetroArch and passes it your game file and matching core.", color = Muted, fontSize = 13.sp)
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
-                        PluemoDebug.add("Launch requested: ${entry.name} / ${system?.id ?: entry.console}; blocked safely: emulator runtime not integrated")
-                        notice = "Launch test recorded. Emulator runtime is not installed."
-                        selected = null
-                    }) { Text("Test launch", color = Mint) }
+                    if (entry.uri.isNotBlank() && system?.retroArchCore != null) {
+                        TextButton(onClick = {
+                            notice = launchWithRetroArch(context, entry, system)
+                            selected = null
+                        }) { Text("Play", color = Mint) }
+                    } else {
+                        TextButton(onClick = { selected = null }) { Text("OK", color = Mint) }
+                    }
                 },
                 dismissButton = { TextButton(onClick = { selected = null }) { Text("Close", color = Paper) } }
             )
