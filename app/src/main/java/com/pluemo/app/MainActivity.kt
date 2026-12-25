@@ -139,7 +139,7 @@ fun PluemoApp(onExit: () -> Unit) {
             containerColor = Ink,
             bottomBar = {
                 NavigationBar(containerColor = Panel, contentColor = Paper) {
-                    listOf("Home", "Library", "Store", "More").forEach { item ->
+                    listOf("Home", "Games", "Store", "More").forEach { item ->
                         NavigationBarItem(
                             selected = page == item,
                             onClick = { page = item },
@@ -163,8 +163,8 @@ fun PluemoApp(onExit: () -> Unit) {
                 label = "destination"
             ) { destination ->
                 when (destination) {
-                    "Home" -> HomeScreen(games, { page = "Library" }, { picker.launch(arrayOf("*/*")) }, { selected = it }, { selected = GameEntry(it.name, "", it.name) })
-                    "Library" -> LibraryScreen(games, { picker.launch(arrayOf("*/*")) }, { selected = it }, { entry ->
+                    "Home" -> HomeScreen(games, { page = "Games" }, { picker.launch(arrayOf("*/*")) }, { selected = it }, { selected = GameEntry(it.name, "", it.name) })
+                    "Games" -> LibraryScreen(games, { picker.launch(arrayOf("*/*")) }, { selected = it }, { entry ->
                         games = games.filterNot { it.uri == entry.uri }; saveGames(context, games); PluemoDebug.add("Removed library entry: ${entry.name}")
                     })
                     "Store" -> StoreScreen(
@@ -335,6 +335,7 @@ private fun StoreSourceCard(title: String, description: String, action: String, 
 
 @Composable
 private fun MoreScreen(onDebug: () -> Unit, onSettings: () -> Unit) {
+    val context = LocalContext.current
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("More", color = Paper, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("Tools and app options", color = Muted)
@@ -342,7 +343,7 @@ private fun MoreScreen(onDebug: () -> Unit, onSettings: () -> Unit) {
         OutlinedButton(onClick = onDebug, modifier = Modifier.fillMaxWidth()) { Text("Diagnostics", color = Paper) }
         Text("Player", color = Paper, fontWeight = FontWeight.SemiBold)
         Text("Pluemo uses RetroArch as an external player. Install it, then download the matching console core inside RetroArch using Online Updater → Core Downloader.", color = Muted, fontSize = 13.sp)
-        Button(onClick = { openExternal(LocalContext.current, "https://docs.libretro.com/guides/install-android/") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) { Text("Get RetroArch") }
+        Button(onClick = { openExternal(context, "https://docs.libretro.com/guides/install-android/") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) { Text("Get RetroArch") }
     }
 }
 @Composable
@@ -369,27 +370,16 @@ private fun DebugScreen(onClear: () -> Unit) {
 
 @Composable
 private fun SettingsScreen(controlsVisible: Boolean, onControlsChange: (Boolean) -> Unit, opacity: Float, onOpacityChange: (Float) -> Unit, onDebug: () -> Unit, onExit: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Spacer(Modifier.height(8.dp))
-        Text("MAKE IT YOURS", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-        Text("Settings", color = Paper, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(18.dp)) {
-            Text("Future player controls", color = Paper, fontWeight = FontWeight.Bold)
-            Text("These preferences are saved for a future emulator player; they do not affect gameplay yet.", color = Muted, fontSize = 13.sp)
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("Show touch controls", color = Paper, modifier = Modifier.weight(1f)); Switch(checked = controlsVisible, onCheckedChange = onControlsChange) }
-            Text("Control opacity · ${(opacity * 100).toInt()}%", color = Paper)
-            Slider(value = opacity, onValueChange = onOpacityChange, valueRange = 0.2f..1f)
-        }
-        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("About Pluemo", color = Paper, fontWeight = FontWeight.Bold)
-            Text("Version 1.1.0 · Android", color = Muted)
-            Text("No emulator runtime is integrated yet. The store downloads explicitly authorized files; game execution remains unavailable until a compatible core is added.", color = Muted, fontSize = 13.sp)
-            OutlinedButton(onClick = onDebug, modifier = Modifier.fillMaxWidth()) { Text("Open diagnostics", color = Mint) }
-            OutlinedButton(onClick = onExit, modifier = Modifier.fillMaxWidth()) { Text("Exit app", color = Color(0xFFFF9B9B)) }
-        }
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Settings", color = Paper, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Simple setup for your player.", color = Muted)
+        Text("Pluemo uses RetroArch to run games. Install RetroArch, then install the matching core from its Online Updater. Pluemo passes the game file and core path to RetroArch when you press Play.", color = Muted, fontSize = 14.sp)
+        Button(onClick = { openExternal(context, "https://docs.libretro.com/guides/install-android/") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) { Text("Install or update RetroArch") }
+        OutlinedButton(onClick = onDebug, modifier = Modifier.fillMaxWidth()) { Text("Diagnostics", color = Paper) }
+        OutlinedButton(onClick = onExit, modifier = Modifier.fillMaxWidth()) { Text("Exit Pluemo", color = Color(0xFFFF9B9B)) }
     }
 }
-
 @Composable
 private fun ConsoleCard(system: ConsoleSystem, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
