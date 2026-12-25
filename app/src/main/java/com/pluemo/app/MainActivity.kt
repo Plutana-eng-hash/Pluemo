@@ -163,8 +163,8 @@ fun PluemoApp(onExit: () -> Unit) {
                         games = games.filterNot { it.uri == entry.uri }; saveGames(context, games); PluemoDebug.add("Removed library entry: ${entry.name}")
                     })
                     "Store" -> StoreScreen(
-                        onDownload = { url ->
-                            val result = enqueueAuthorizedDownload(context, url)
+                        onDownload = { url, consoleId ->
+                            val result = enqueueAuthorizedDownload(context, url, consoleId)
                             notice = result
                         },
                         onCheck = {
@@ -271,9 +271,11 @@ private fun LibraryScreen(games: List<GameEntry>, onImport: () -> Unit, onOpen: 
 }
 
 @Composable
-private fun StoreScreen(onDownload: (String) -> Unit, onCheck: () -> Unit, onOpen: (String) -> Unit) {
+private fun StoreScreen(onDownload: (String, String) -> Unit, onCheck: () -> Unit, onOpen: (String) -> Unit) {
     var url by remember { mutableStateOf("") }
     var rightsConfirmed by remember { mutableStateOf(false) }
+    var selectedConsole by remember { mutableStateOf(ConsoleCatalog.systems.first()) }
+    var consoleMenuExpanded by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Text("PLUEMO STORE", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
@@ -290,12 +292,18 @@ private fun StoreScreen(onDownload: (String) -> Unit, onCheck: () -> Unit, onOpe
             Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Download a game file", color = Paper, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text("Paste a direct HTTPS file URL ending in a supported console extension (.nes, .gb, .gba, .sfc, .md, etc.). Downloads are saved privately in Pluemo and can be imported into your library.", color = Muted, fontSize = 13.sp)
+                Box {
+                    OutlinedButton(onClick = { consoleMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Target console: ${selectedConsole.name}", color = Paper) }
+                    DropdownMenu(expanded = consoleMenuExpanded, onDismissRequest = { consoleMenuExpanded = false }) {
+                        ConsoleCatalog.systems.forEach { system -> DropdownMenuItem(text = { Text(system.name) }, onClick = { selectedConsole = system; consoleMenuExpanded = false }) }
+                    }
+                }
                 OutlinedTextField(value = url, onValueChange = { url = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Direct HTTPS download URL") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Paper, unfocusedTextColor = Paper, focusedBorderColor = Mint, unfocusedBorderColor = Muted, focusedLabelColor = Mint, unfocusedLabelColor = Muted))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = rightsConfirmed, onCheckedChange = { rightsConfirmed = it }, colors = CheckboxDefaults.colors(checkedColor = Mint, uncheckedColor = Muted))
                     Text("I have permission to download and use this game file.", color = Muted, fontSize = 12.sp)
                 }
-                Button(onClick = { onDownload(url.trim()); url = ""; rightsConfirmed = false }, enabled = rightsConfirmed && url.isNotBlank(), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) { Text("Download game file") }
+                Button(onClick = { onDownload(url.trim(), selectedConsole.id); url = ""; rightsConfirmed = false }, enabled = rightsConfirmed && url.isNotBlank(), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) { Text("Download game file") }
                 OutlinedButton(onClick = onCheck, modifier = Modifier.fillMaxWidth()) { Text("Check downloads & add completed games", color = Paper) }
             }
         }
@@ -399,13 +407,14 @@ private fun SectionHeading(title: String, detail: String) {
 
 private const val MAX_GAME_BYTES = 512L * 1024L * 1024L
 
-private fun enqueueAuthorizedDownload(context: Context, rawUrl: String): String {
+private fun enqueueAuthorizedDownload(context: Context, rawUrl: String, expectedConsoleId: String): String {
     return try {
         val uri = Uri.parse(rawUrl)
         if (uri.scheme != "https" || uri.host.isNullOrBlank()) return "Only direct HTTPS download links are accepted."
         val name = URLDecoder.decode(uri.lastPathSegment ?: "", "UTF-8").substringAfterLast('/').take(120)
         val system = ConsoleCatalog.systemForFileName(name)
         if (system == null) return "Unsupported file extension. Use a known console ROM format."
+        if (system.id != expectedConsoleId) return "That file looks like ${system.name}, not the selected console. Change the target console or check the URL."
         val safeName = name.replace(Regex("[^A-Za-z0-9._ -]"), "_").ifBlank { "homebrew.${system.extensions.first()}" }
         val request = DownloadManager.Request(uri)
             .setTitle(safeName)
