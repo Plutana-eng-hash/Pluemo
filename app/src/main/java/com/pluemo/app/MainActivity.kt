@@ -130,6 +130,7 @@ fun PluemoApp() {
                         games = games,
                         onLibrary = { page = "Library" },
                         onImport = { picker.launch(arrayOf("*/*")) },
+                        onGame = { selected = it },
                         onConsole = { selected = GameEntry(it.name, "", it.name) }
                     )
                     "Library" -> LibraryScreen(
@@ -190,6 +191,7 @@ private fun HomeScreen(
     games: List<GameEntry>,
     onLibrary: () -> Unit,
     onImport: () -> Unit,
+    onGame: (GameEntry) -> Unit,
     onConsole: (ConsoleSystem) -> Unit
 ) {
     LazyColumn(
@@ -227,11 +229,7 @@ private fun HomeScreen(
         if (games.isEmpty()) {
             item { EmptyPanel("No games yet", "Import a game file you own or are authorized to use. Pluemo never bundles ROMs.", "＋ Add your first game", onImport) }
         } else {
-            items(games.take(3)) { game ->
-                GameRow(game = game, onClick = {
-                    onConsole(ConsoleCatalog.systemForFileName(game.name) ?: ConsoleCatalog.systems.first())
-                })
-            }
+            items(games.take(3)) { game -> GameRow(game = game, onClick = { onGame(game) }) }
         }
         item { SectionHeading("Explore systems", "10 systems") }
         items(ConsoleCatalog.systems) { system -> ConsoleCard(system, onClick = { onConsole(system) }) }
