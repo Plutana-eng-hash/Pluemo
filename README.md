@@ -40,7 +40,7 @@ Pluemo does not distribute ROMs or BIOS files. Import only files you are legally
 
 A useful discovery starting point is [itch.io's Homebrew tag](https://itch.io/games/tag-homebrew) and its [free homebrew listings](https://itch.io/games/free/tag-homebrew). These are discovery pages, **not a blanket guarantee** that every listed download is a console ROM or rights-cleared for every use. Check the individual creator's page, license, platform, and distribution terms before downloading. Do not assume owning a physical cartridge or disc authorizes downloading a ROM from an unrelated site. Avoid sites offering commercial game dumps without clear rights-holder authorization.
 
-The importer currently recognizes extensions, not internal ROM headers or cryptographic hashes. A matching extension does not verify authenticity, region, integrity, or legal status. Disc-based games may require multiple companion files and/or firmware; this version does not assemble disc sets or load BIOS files.
+The importer currently recognizes extensions, not internal ROM headers or cryptographic hashes. Generic and ambiguous extensions such as .bin and .iso are intentionally not auto-assigned to a console. A matching extension does not verify authenticity, region, integrity, or legal status. Disc-based games may require multiple companion files and/or firmware; this version does not assemble disc sets or load BIOS files.
 
 ## Controls and accessibility
 
