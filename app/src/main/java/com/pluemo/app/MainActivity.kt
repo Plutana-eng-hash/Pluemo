@@ -1,12 +1,16 @@
 package com.pluemo.app
 
+import android.app.DownloadManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.provider.OpenableColumns
 import android.provider.Settings
-import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
@@ -22,16 +26,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalContext
 import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.URLDecoder
 
 private val Ink = Color(0xFF090D16)
 private val Panel = Color(0xFF141C2B)
@@ -39,52 +51,80 @@ private val PanelAlt = Color(0xFF1C293B)
 private val Mint = Color(0xFF83F0C2)
 private val Muted = Color(0xFF9AA9BD)
 private val Paper = Color(0xFFF1F5F9)
+private val Warn = Color(0xFFFFC078)
 
 data class GameEntry(val name: String, val uri: String, val console: String)
 
-class MainActivity : ComponentActivity() {
+object PluemoDebug {
+    val entries = mutableStateListOf<String>()
+    fun add(message: String) {
+        val line = "${System.currentTimeMillis()}  $message"
+        entries.add(line)
+        while (entries.size > 500) entries.removeAt(0)
+        android.util.Log.i("Pluemo", message)
+    }
+    fun all(): String = (listOf("Pluemo diagnostic log", "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})", "Emulator runtime: not integrated") + entries.toList()).joinToString("\n")
+}
+
+class MainActivity : androidx.activity.ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { PluemoApp() }
+        PluemoDebug.add("Application started")
+        setContent { PluemoApp(onExit = { finish() }) }
     }
 }
 
 @Composable
-fun PluemoApp() {
+fun PluemoApp(onExit: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("pluemo", Context.MODE_PRIVATE) }
     var page by remember { mutableStateOf("Home") }
-    var games by remember { mutableStateOf(loadGames(prefs)) }
+    var games by remember { mutableStateOf(loadGames(context)) }
     var selected by remember { mutableStateOf<GameEntry?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var showExit by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(prefs.getBoolean("controls", true)) }
     var opacity by remember { mutableFloatStateOf(prefs.getFloat("opacity", 0.72f)) }
     val reduceMotion = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
 
+    BackHandler {
+        when {
+            selected != null -> selected = null
+            showExit -> showExit = false
+            page != "Home" -> page = "Home"
+            else -> {
+                PluemoDebug.add("Back pressed at Home; exit confirmation displayed")
+                showExit = true
+            }
+        }
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             try {
-                context.contentResolver.takePersistableUriPermission(
-                    uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
+                if (uri.scheme != "file") context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 val name = queryName(context, uri)
                 val system = ConsoleCatalog.systemForFileName(name)
                 val size = querySize(context, uri)
                 when {
-                    system == null -> notice = "That file type isn't in Pluemo's console catalogue."
-                    size != null && size > 512L * 1024L * 1024L -> notice = "Files larger than 512 MiB aren't imported."
+                    system == null -> notice = "Unsupported file type. See the console format list."
+                    size != null && size > MAX_GAME_BYTES -> notice = "Files larger than 512 MiB aren't imported."
                     games.any { it.uri == uri.toString() } -> notice = "That game is already in your library."
                     else -> {
                         games = games + GameEntry(name, uri.toString(), system.name)
-                        saveGames(prefs, games)
+                        saveGames(context, games)
+                        PluemoDebug.add("Imported file: $name / ${system.id} / size=${size ?: "unknown"}")
                         notice = "Added $name to your library."
                     }
                 }
-            } catch (_: Exception) {
-                notice = "Pluemo couldn't retain access to that file. Try selecting it again."
+            } catch (error: Exception) {
+                PluemoDebug.add("Import failed: ${error.javaClass.simpleName}: ${error.message}")
+                notice = "Pluemo couldn't access that file. Try selecting it again."
             }
         }
     }
+
+    fun refreshGames() { games = loadGames(context) }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Mint, onPrimary = Ink, background = Ink, surface = Panel,
@@ -94,239 +134,242 @@ fun PluemoApp() {
             containerColor = Ink,
             bottomBar = {
                 NavigationBar(containerColor = Panel, contentColor = Paper) {
-                    listOf("Home", "Library", "Settings").forEach { item ->
+                    listOf("Home", "Library", "Store", "Debug", "Settings").forEach { item ->
                         NavigationBarItem(
                             selected = page == item,
                             onClick = { page = item },
-                            icon = { Text(when (item) { "Home" -> "⌂"; "Library" -> "▤"; else -> "⚙" }, fontSize = 19.sp) },
+                            icon = { Text(when (item) { "Home" -> "⌂"; "Library" -> "▤"; "Store" -> "⇩"; "Debug" -> "⌁"; else -> "⚙" }, fontSize = 19.sp) },
                             label = { Text(item) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Mint, selectedTextColor = Mint,
-                                indicatorColor = PanelAlt, unselectedTextColor = Muted
-                            )
+                            colors = NavigationBarItemDefaults.colors(selectedIconColor = Mint, selectedTextColor = Mint, indicatorColor = PanelAlt, unselectedTextColor = Muted)
                         )
                     }
                 }
             },
             snackbarHost = {
-                notice?.let {
-                    Snackbar(modifier = Modifier.padding(12.dp), action = {
-                        TextButton(onClick = { notice = null }) { Text("OK") }
-                    }) { Text(it) }
+                notice?.let { message ->
+                    Snackbar(modifier = Modifier.padding(12.dp), action = { TextButton(onClick = { notice = null }) { Text("OK") } }) { Text(message) }
                 }
             }
         ) { padding ->
             AnimatedContent(
                 targetState = page,
                 modifier = Modifier.fillMaxSize().padding(padding),
-                transitionSpec = {
-                    if (reduceMotion) EnterTransition.None.togetherWith(ExitTransition.None)
-                    else fadeIn(tween(180)).togetherWith(fadeOut(tween(120)))
-                },
+                transitionSpec = { if (reduceMotion) EnterTransition.None.togetherWith(ExitTransition.None) else fadeIn(tween(180)).togetherWith(fadeOut(tween(120))) },
                 label = "destination"
             ) { destination ->
                 when (destination) {
-                    "Home" -> HomeScreen(
-                        games = games,
-                        onLibrary = { page = "Library" },
-                        onImport = { picker.launch(arrayOf("*/*")) },
-                        onGame = { selected = it },
-                        onConsole = { selected = GameEntry(it.name, "", it.name) }
-                    )
-                    "Library" -> LibraryScreen(
-                        games = games,
-                        onImport = { picker.launch(arrayOf("*/*")) },
-                        onOpen = { selected = it },
-                        onRemove = { entry ->
-                            games = games.filterNot { it.uri == entry.uri }
-                            saveGames(prefs, games)
-                        }
-                    )
-                    else -> SettingsScreen(
-                        controlsVisible = controlsVisible,
-                        onControlsChange = {
-                            controlsVisible = it
-                            prefs.edit().putBoolean("controls", it).apply()
+                    "Home" -> HomeScreen(games, { page = "Library" }, { picker.launch(arrayOf("*/*")) }, { selected = it }, { selected = GameEntry(it.name, "", it.name) })
+                    "Library" -> LibraryScreen(games, { picker.launch(arrayOf("*/*")) }, { selected = it }, { entry ->
+                        games = games.filterNot { it.uri == entry.uri }; saveGames(context, games); PluemoDebug.add("Removed library entry: ${entry.name}")
+                    })
+                    "Store" -> StoreScreen(
+                        onDownload = { url ->
+                            val result = enqueueAuthorizedDownload(context, url)
+                            notice = result
                         },
-                        opacity = opacity,
-                        onOpacityChange = {
-                            opacity = it
-                            prefs.edit().putFloat("opacity", it).apply()
-                        }
+                        onCheck = {
+                            val result = importCompletedDownloads(context, games)
+                            refreshGames()
+                            notice = result
+                        },
+                        onOpen = { url -> openExternal(context, url) }
                     )
+                    "Debug" -> DebugScreen(onClear = { PluemoDebug.entries.clear(); PluemoDebug.add("Log cleared") })
+                    else -> SettingsScreen(controlsVisible, { controlsVisible = it; prefs.edit().putBoolean("controls", it).apply() }, opacity, { opacity = it; prefs.edit().putFloat("opacity", it).apply() }, onDebug = { page = "Debug" }, onExit = { showExit = true })
                 }
             }
         }
-    }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = Mint, onPrimary = Ink, background = Ink, surface = Panel, onSurface = Paper, onBackground = Paper, secondary = Color(0xFF9AB8FF))) {
         selected?.let { entry ->
-        val system = ConsoleCatalog.systemForFileName(entry.name)
-        AlertDialog(
-            onDismissRequest = { selected = null },
-            containerColor = Panel,
-            title = { Text(entry.name, color = Paper, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(entry.console, color = Mint, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (entry.uri.isBlank() || system?.status == SupportStatus.PLANNED) {
-                            "This console is listed for discovery, but a compatible emulator core has not been integrated."
-                        } else {
-                            "The game is in your library, but Pluemo does not yet include an emulator runtime. Gameplay is unavailable in this release."
-                        },
-                        color = Muted
-                    )
-                    Text("Runtime status: unavailable", color = Color(0xFFFFC078), fontSize = 12.sp)
-                }
-            },
-            confirmButton = { TextButton(onClick = { selected = null }) { Text("Got it", color = Mint) } }
-        )
+            val system = ConsoleCatalog.systemForFileName(entry.name)
+            AlertDialog(
+                onDismissRequest = { selected = null },
+                containerColor = Panel,
+                title = { Text(entry.name, color = Paper, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(entry.console, color = Mint, fontWeight = FontWeight.SemiBold)
+                        Text("File status: ${if (entry.uri.isBlank()) "console catalogue entry" else "imported into library"}", color = Muted)
+                        Text("Runtime status: unavailable — no emulator core is integrated in this build.", color = Warn)
+                        Text("A launch test is recorded in diagnostics. It will not pretend to start a game without a real emulator.", color = Muted, fontSize = 13.sp)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        PluemoDebug.add("Launch requested: ${entry.name} / ${system?.id ?: entry.console}; blocked safely: emulator runtime not integrated")
+                        notice = "Launch test recorded. Emulator runtime is not installed."
+                        selected = null
+                    }) { Text("Test launch", color = Mint) }
+                },
+                dismissButton = { TextButton(onClick = { selected = null }) { Text("Close", color = Paper) } }
+            )
+        }
+
+        if (showExit) {
+            AlertDialog(
+                onDismissRequest = { showExit = false },
+                containerColor = Panel,
+                title = { Text("Exit Pluemo?", color = Paper, fontWeight = FontWeight.Bold) },
+                text = { Text("Your library is saved automatically. Do you want to close the app?", color = Muted) },
+                confirmButton = { TextButton(onClick = { PluemoDebug.add("User confirmed app exit"); onExit() }) { Text("Exit app", color = Color(0xFFFF9B9B)) } },
+                dismissButton = { TextButton(onClick = { showExit = false; PluemoDebug.add("Exit cancelled") }) { Text("Stay", color = Mint) } }
+            )
         }
     }
 }
 
 @Composable
-private fun HomeScreen(
-    games: List<GameEntry>,
-    onLibrary: () -> Unit,
-    onImport: () -> Unit,
-    onGame: (GameEntry) -> Unit,
-    onConsole: (ConsoleSystem) -> Unit
-) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
-    ) {
+private fun HomeScreen(games: List<GameEntry>, onLibrary: () -> Unit, onImport: () -> Unit, onGame: (GameEntry) -> Unit, onConsole: (ConsoleSystem) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("PLUEMO", color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
                     Text("Your retro corner.", color = Paper, fontSize = 29.sp, fontWeight = FontWeight.Bold)
                 }
-                Box(Modifier.size(46.dp).background(PanelAlt, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("P", color = Mint, fontSize = 23.sp, fontWeight = FontWeight.Black)
-                }
+                Box(Modifier.size(46.dp).background(PanelAlt, CircleShape), contentAlignment = Alignment.Center) { Text("P", color = Mint, fontSize = 23.sp, fontWeight = FontWeight.Black) }
             }
         }
         item {
-            Column(
-                Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(24.dp)).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("A LITTLE NOSTALGIA\nGOES A LONG WAY.", color = Paper, fontSize = 23.sp, lineHeight = 29.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Build your collection. Pick your system. Keep your games close.", color = Muted, fontSize = 14.sp)
+                Text("Build your collection. Find authorized homebrew. Keep your games close.", color = Muted, fontSize = 14.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = onImport, colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) {
-                        Text("＋ Import games", fontWeight = FontWeight.Bold)
-                    }
+                    Button(onClick = onImport, colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) { Text("＋ Import games", fontWeight = FontWeight.Bold) }
                     OutlinedButton(onClick = onLibrary) { Text("My library", color = Paper) }
                 }
             }
         }
         item { SectionHeading("Your collection", "${games.size} games") }
-        if (games.isEmpty()) {
-            item { EmptyPanel("No games yet", "Import a game file you own or are authorized to use. Pluemo never bundles ROMs.", "＋ Add your first game", onImport) }
-        } else {
-            items(games.take(3)) { game -> GameRow(game = game, onClick = { onGame(game) }) }
-        }
-        item { SectionHeading("Explore systems", "10 systems") }
-        items(ConsoleCatalog.systems) { system -> ConsoleCard(system, onClick = { onConsole(system) }) }
+        if (games.isEmpty()) item { EmptyPanel("No games yet", "Import a game you are authorized to use, or browse the homebrew store.", "＋ Add your first game", onImport) }
+        else items(games.take(4), key = { it.uri }) { GameRow(it) { onGame(it) } }
+        item { SectionHeading("Explore systems", "${ConsoleCatalog.systems.size} systems") }
+        items(ConsoleCatalog.systems) { system -> ConsoleCard(system) { onConsole(system) } }
     }
 }
 
 @Composable
-private fun LibraryScreen(
-    games: List<GameEntry>,
-    onImport: () -> Unit,
-    onOpen: (GameEntry) -> Unit,
-    onRemove: (GameEntry) -> Unit
-) {
+private fun LibraryScreen(games: List<GameEntry>, onImport: () -> Unit, onOpen: (GameEntry) -> Unit, onRemove: (GameEntry) -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(24.dp))
         Text("YOUR LIBRARY", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         Text("The collection", color = Paper, fontSize = 29.sp, fontWeight = FontWeight.Bold)
         Text("${games.size} imported games", color = Muted)
         Spacer(Modifier.height(18.dp))
-        if (games.isEmpty()) {
-            EmptyPanel("Your shelf is waiting", "Add legally obtained homebrew, public-domain, or rights-cleared games from your device.", "＋ Import a game", onImport)
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                items(games, key = { it.uri }) { game ->
-                    Row(
-                        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).clickable { onOpen(game) }.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(Modifier.size(44.dp).background(PanelAlt, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                            Text("▣", color = Mint, fontSize = 20.sp)
-                        }
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(game.name, color = Paper, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Text(game.console, color = Muted, fontSize = 12.sp)
-                        }
-                        TextButton(onClick = { onRemove(game) }) { Text("Remove", color = Color(0xFFFF9B9B)) }
-                    }
+        if (games.isEmpty()) EmptyPanel("Your shelf is waiting", "Add legally obtained homebrew, public-domain, or rights-cleared games from your device.", "＋ Import a game", onImport)
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+            items(games, key = { it.uri }) { game ->
+                Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).clickable { onOpen(game) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).background(PanelAlt, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Text("▣", color = Mint, fontSize = 20.sp) }
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(game.name, color = Paper, fontWeight = FontWeight.SemiBold, maxLines = 1); Text(game.console, color = Muted, fontSize = 12.sp) }
+                    TextButton(onClick = { onRemove(game) }) { Text("Remove", color = Color(0xFFFF9B9B)) }
                 }
-                item { OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("＋ Import another game") } }
+            }
+            item { OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("＋ Import another game") } }
+        }
+    }
+}
+
+@Composable
+private fun StoreScreen(onDownload: (String) -> Unit, onCheck: () -> Unit, onOpen: (String) -> Unit) {
+    var url by remember { mutableStateOf("") }
+    var rightsConfirmed by remember { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Text("PLUEMO STORE", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            Text("Homebrew & downloads", color = Paper, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+            Text("Browse creator-published games or paste a direct HTTPS link to a ROM file you are authorized to download.", color = Muted, fontSize = 13.sp)
+        }
+        item {
+            StoreSourceCard("itch.io · Homebrew games", "Discover original indie and retro homebrew releases. Check each creator's page and license; the tag itself is not a blanket license.", "Browse homebrew") { onOpen("https://itch.io/games/tag-homebrew") }
+        }
+        item {
+            StoreSourceCard("RetroSouls", "Developer site known for original retro-style games and releases. Confirm the exact platform and download permissions on each title.", "Visit developer") { onOpen("https://retrosouls.net/") }
+        }
+        item {
+            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Download a game file", color = Paper, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("Paste a direct HTTPS file URL ending in a supported console extension (.nes, .gb, .gba, .sfc, .md, etc.). Downloads are saved privately in Pluemo and can be imported into your library.", color = Muted, fontSize = 13.sp)
+                OutlinedTextField(value = url, onValueChange = { url = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Direct HTTPS download URL") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Paper, unfocusedTextColor = Paper, focusedBorderColor = Mint, unfocusedBorderColor = Muted, focusedLabelColor = Mint, unfocusedLabelColor = Muted))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = rightsConfirmed, onCheckedChange = { rightsConfirmed = it }, colors = CheckboxDefaults.colors(checkedColor = Mint, uncheckedColor = Muted))
+                    Text("I have permission to download and use this game file.", color = Muted, fontSize = 12.sp)
+                }
+                Button(onClick = { onDownload(url.trim()); url = ""; rightsConfirmed = false }, enabled = rightsConfirmed && url.isNotBlank(), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) { Text("Download game file") }
+                OutlinedButton(onClick = onCheck, modifier = Modifier.fillMaxWidth()) { Text("Check downloads & add completed games", color = Paper) }
+            }
+        }
+        item {
+            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("A note about legality", color = Warn, fontWeight = FontWeight.Bold)
+                Text("Pluemo does not host or link to unauthorized commercial ROM collections. A game's age, ownership of a cartridge, or appearance on a homebrew directory does not automatically grant download rights. Use only files the creator or rights holder has authorized.", color = Muted, fontSize = 12.sp)
             }
         }
     }
 }
 
 @Composable
-private fun SettingsScreen(
-    controlsVisible: Boolean,
-    onControlsChange: (Boolean) -> Unit,
-    opacity: Float,
-    onOpacityChange: (Float) -> Unit
-) {
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Spacer(Modifier.height(10.dp))
+private fun StoreSourceCard(title: String, description: String, action: String, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, color = Paper, fontWeight = FontWeight.Bold)
+        Text(description, color = Muted, fontSize = 12.sp)
+        TextButton(onClick = onClick) { Text(action + " ↗", color = Mint) }
+    }
+}
+
+@Composable
+private fun DebugScreen(onClear: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("DIAGNOSTICS", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Text("Debug console", color = Paper, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("${PluemoDebug.entries.size} events · latest first", color = Muted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { clipboard.setText(AnnotatedString(PluemoDebug.all())) }, colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink), modifier = Modifier.weight(1f)) { Text("Copy all logs") }
+            OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) { Text("Clear logs", color = Paper) }
+        }
+        Column(Modifier.fillMaxWidth().weight(1f).background(Panel, RoundedCornerShape(14.dp)).padding(12.dp)) {
+            Text("Runtime: NOT INSTALLED", color = Warn, fontWeight = FontWeight.Bold)
+            Text("Game launch attempts are safely blocked and recorded. Downloads, imports, duplicate checks, and exit actions are logged.", color = Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                items(PluemoDebug.entries.reversed()) { line -> Text(line, color = Muted, fontSize = 10.sp) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(controlsVisible: Boolean, onControlsChange: (Boolean) -> Unit, opacity: Float, onOpacityChange: (Float) -> Unit, onDebug: () -> Unit, onExit: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Spacer(Modifier.height(8.dp))
         Text("MAKE IT YOURS", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         Text("Settings", color = Paper, fontSize = 29.sp, fontWeight = FontWeight.Bold)
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(18.dp)) {
             Text("Future player controls", color = Paper, fontWeight = FontWeight.Bold)
-            Text("These preferences are saved for a planned player. They do not affect gameplay in this release.", color = Muted, fontSize = 13.sp)
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Show touch controls", color = Paper, modifier = Modifier.weight(1f))
-                Switch(checked = controlsVisible, onCheckedChange = onControlsChange)
-            }
+            Text("These preferences are saved for a future emulator player; they do not affect gameplay yet.", color = Muted, fontSize = 13.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Show touch controls", color = Paper, modifier = Modifier.weight(1f)); Switch(checked = controlsVisible, onCheckedChange = onControlsChange) }
             Text("Control opacity · ${(opacity * 100).toInt()}%", color = Paper)
             Slider(value = opacity, onValueChange = onOpacityChange, valueRange = 0.2f..1f)
         }
-        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(18.dp)) {
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("About Pluemo", color = Paper, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            Text("Version 1.0.0 · Android", color = Muted)
-            Text("Emulator engines are not bundled in this build. Game launching is intentionally disabled until a compatible, license-reviewed runtime is integrated.", color = Muted, fontSize = 13.sp)
+            Text("Version 1.1.0 · Android", color = Muted)
+            Text("No emulator runtime is integrated yet. The store downloads explicitly authorized files; game execution remains unavailable until a compatible core is added.", color = Muted, fontSize = 13.sp)
+            OutlinedButton(onClick = onDebug, modifier = Modifier.fillMaxWidth()) { Text("Open diagnostics", color = Mint) }
+            OutlinedButton(onClick = onExit, modifier = Modifier.fillMaxWidth()) { Text("Exit app", color = Color(0xFFFF9B9B)) }
         }
     }
 }
 
 @Composable
 private fun ConsoleCard(system: ConsoleSystem, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(15.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        val symbol = when (system.id) {
-            "nes", "snes" -> "N"
-            "gb", "gba" -> "G"
-            "megadrive", "mastersystem", "gamegear" -> "S"
-            "ps1" -> "P"
-            else -> "◆"
-        }
-        Box(Modifier.size(48.dp).background(PanelAlt, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-            Text(symbol, color = Mint, fontWeight = FontWeight.Black, fontSize = 22.sp)
-        }
-        Column(Modifier.weight(1f).padding(start = 13.dp)) {
-            Text(system.name, color = Paper, fontWeight = FontWeight.SemiBold)
-            Text(system.description, color = Muted, fontSize = 12.sp)
-        }
+    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+        val symbol = when (system.id) { "nes", "snes" -> "N"; "gb", "gba" -> "G"; "megadrive", "mastersystem", "gamegear" -> "S"; "ps1" -> "P"; else -> "◆" }
+        Box(Modifier.size(48.dp).background(PanelAlt, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Text(symbol, color = Mint, fontWeight = FontWeight.Black, fontSize = 22.sp) }
+        Column(Modifier.weight(1f).padding(start = 13.dp)) { Text(system.name, color = Paper, fontWeight = FontWeight.SemiBold); Text(system.description, color = Muted, fontSize = 12.sp) }
         Column(horizontalAlignment = Alignment.End) {
-            Text(if (system.status == SupportStatus.LIBRARY_ONLY) "CATALOGUED" else "PLANNED", color = if (system.status == SupportStatus.LIBRARY_ONLY) Mint else Color(0xFFFFC078), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text(if (system.status == SupportStatus.LIBRARY_ONLY) "FILE TYPES" else "PLANNED", color = if (system.status == SupportStatus.LIBRARY_ONLY) Mint else Warn, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             Text("›", color = Muted, fontSize = 24.sp)
         }
     }
@@ -336,10 +379,7 @@ private fun ConsoleCard(system: ConsoleSystem, onClick: () -> Unit) {
 private fun GameRow(game: GameEntry, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("▣", color = Mint, fontSize = 22.sp)
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(game.name, color = Paper, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(game.console, color = Muted, fontSize = 12.sp)
-        }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(game.name, color = Paper, fontWeight = FontWeight.SemiBold, maxLines = 1); Text(game.console, color = Muted, fontSize = 12.sp) }
         Text("›", color = Muted, fontSize = 22.sp)
     }
 }
@@ -347,19 +387,123 @@ private fun GameRow(game: GameEntry, onClick: () -> Unit) {
 @Composable
 private fun EmptyPanel(title: String, message: String, action: String, onAction: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(20.dp)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("✦", color = Mint, fontSize = 28.sp)
-        Text(title, color = Paper, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text(message, color = Muted, fontSize = 13.sp)
+        Text("✦", color = Mint, fontSize = 28.sp); Text(title, color = Paper, fontSize = 19.sp, fontWeight = FontWeight.Bold); Text(message, color = Muted, fontSize = 13.sp)
         Button(onClick = onAction, colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) { Text(action) }
     }
 }
 
 @Composable
 private fun SectionHeading(title: String, detail: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = Paper, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        Text(detail, color = Muted, fontSize = 12.sp)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(title, color = Paper, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text(detail, color = Muted, fontSize = 12.sp) }
+}
+
+private const val MAX_GAME_BYTES = 512L * 1024L * 1024L
+
+private fun enqueueAuthorizedDownload(context: Context, rawUrl: String): String {
+    return try {
+        val uri = Uri.parse(rawUrl)
+        if (uri.scheme != "https" || uri.host.isNullOrBlank()) return "Only direct HTTPS download links are accepted."
+        val name = URLDecoder.decode(uri.lastPathSegment ?: "", "UTF-8").substringAfterLast('/').take(120)
+        val system = ConsoleCatalog.systemForFileName(name)
+        if (system == null) return "Unsupported file extension. Use a known console ROM format."
+        val safeName = name.replace(Regex("[^A-Za-z0-9._ -]"), "_").ifBlank { "homebrew.${system.extensions.first()}" }
+        val request = DownloadManager.Request(uri)
+            .setTitle(safeName)
+            .setDescription("Pluemo authorized game download")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setAllowedOverMetered(true)
+            .setAllowedOverRoaming(false)
+            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, safeName)
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val id = manager.enqueue(request)
+        val prefs = context.getSharedPreferences("pluemo", Context.MODE_PRIVATE)
+        val array = try { JSONArray(prefs.getString("download_ids", "[]")) } catch (_: Exception) { JSONArray() }
+        array.put(JSONObject().put("id", id).put("name", safeName).put("console", system.name))
+        prefs.edit().putString("download_ids", array.toString()).apply()
+        PluemoDebug.add("Download queued: $safeName / ${system.id} / downloadId=$id")
+        "Download queued: $safeName. Check Downloads when it finishes."
+    } catch (error: Exception) {
+        PluemoDebug.add("Download enqueue failed: ${error.javaClass.simpleName}: ${error.message}")
+        "Could not start download: ${error.message ?: "unknown error"}"
     }
+}
+
+private fun importCompletedDownloads(context: Context, existing: List<GameEntry>): String {
+    val prefs = context.getSharedPreferences("pluemo", Context.MODE_PRIVATE)
+    val old = try { JSONArray(prefs.getString("download_ids", "[]")) } catch (_: Exception) { JSONArray() }
+    val remaining = JSONArray()
+    var imported = 0
+    var waiting = 0
+    var failed = 0
+    val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+    for (index in 0 until old.length()) {
+        val item = old.getJSONObject(index)
+        val id = item.getLong("id")
+        val name = item.getString("name")
+        val console = item.getString("console")
+        val cursor = manager.query(DownloadManager.Query().setFilterById(id))
+        var status = -1
+        var reason = 0
+        var bytes = -1L
+        cursor?.use {
+            if (it.moveToFirst()) {
+                status = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                reason = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                bytes = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+            }
+        }
+        when (status) {
+            DownloadManager.STATUS_SUCCESSFUL -> {
+                try {
+                    val source = manager.getUriForDownloadedFile(id) ?: throw IllegalStateException("download URI missing")
+                    val targetDir = File(context.filesDir, "games").apply { mkdirs() }
+                    val target = File(targetDir, "${id}_$name")
+                    context.contentResolver.openInputStream(source).use { input ->
+                        requireNotNull(input) { "download stream unavailable" }
+                        FileOutputStream(target).use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                if (total > MAX_GAME_BYTES) throw IllegalStateException("file exceeds 512 MiB limit")
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                    val entry = GameEntry(name, Uri.fromFile(target).toString(), console)
+                    if (existing.none { it.uri == entry.uri }) {
+                        val updated = loadGames(context) + entry
+                        saveGames(context, updated)
+                        imported++
+                        PluemoDebug.add("Download completed and added to library: $name / bytes=$bytes")
+                    } else target.delete()
+                } catch (error: Exception) {
+                    failed++
+                    PluemoDebug.add("Completed download import failed: $name / ${error.message}")
+                }
+            }
+            DownloadManager.STATUS_FAILED -> {
+                failed++
+                PluemoDebug.add("Download failed: $name / reason=$reason")
+            }
+            DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED -> {
+                waiting++
+                remaining.put(item)
+            }
+            else -> { failed++; PluemoDebug.add("Download record unavailable: $name / status=$status") }
+        }
+    }
+    prefs.edit().putString("download_ids", remaining.toString()).apply()
+    return "Added $imported game(s). $waiting still downloading. $failed failed or unavailable."
+}
+
+private fun openExternal(context: Context, url: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        PluemoDebug.add("Opened external homebrew source: $url")
+    } catch (error: Exception) { PluemoDebug.add("Could not open external source: ${error.message}") }
 }
 
 private fun loadGames(context: Context): List<GameEntry> {
@@ -375,28 +519,22 @@ private fun loadGames(context: Context): List<GameEntry> {
 
 private fun saveGames(context: Context, games: List<GameEntry>) {
     val array = JSONArray()
-    games.forEach { game ->
-        array.put(org.json.JSONObject().put("name", game.name).put("uri", game.uri).put("console", game.console))
-    }
+    games.forEach { array.put(JSONObject().put("name", it.name).put("uri", it.uri).put("console", it.console)) }
     context.getSharedPreferences("pluemo", Context.MODE_PRIVATE).edit().putString("games", array.toString()).apply()
 }
 
 private fun queryName(context: Context, uri: Uri): String {
+    if (uri.scheme == "file") return File(uri.path ?: "").name.ifBlank { "Unknown game" }
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-        if (cursor.moveToFirst()) {
-            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (index >= 0) return cursor.getString(index) ?: "Unknown game"
-        }
+        if (cursor.moveToFirst()) { val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME); if (index >= 0) return cursor.getString(index) ?: "Unknown game" }
     }
     return uri.lastPathSegment?.substringAfterLast('/') ?: "Unknown game"
 }
 
 private fun querySize(context: Context, uri: Uri): Long? {
+    if (uri.scheme == "file") return File(uri.path ?: "").takeIf { it.exists() }?.length()
     context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-        if (cursor.moveToFirst()) {
-            val index = cursor.getColumnIndex(OpenableColumns.SIZE)
-            if (index >= 0 && !cursor.isNull(index)) return cursor.getLong(index)
-        }
+        if (cursor.moveToFirst()) { val index = cursor.getColumnIndex(OpenableColumns.SIZE); if (index >= 0 && !cursor.isNull(index)) return cursor.getLong(index) }
     }
     return null
 }
