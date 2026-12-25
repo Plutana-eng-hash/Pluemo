@@ -1,93 +1,78 @@
 # Pluemo
 
-Pluemo is a mobile-first Android retro-game library and emulator discovery shell built with Kotlin and Jetpack Compose.
+Pluemo is a dark, mobile-first Android retro-game library and homebrew discovery/download shell built with Kotlin and Jetpack Compose.
 
-> **Important status:** this initial release imports and organizes user-selected game files and identifies common console file extensions. It does **not** contain emulator cores or execute games yet. Play actions explain that limitation. No game ROMs, BIOS files, proprietary firmware, or copyrighted game assets are included.
+> **Current status:** Pluemo imports and organizes user-selected game files, offers an HTTPS downloader for creator-authorized ROM files, tracks downloads, and records diagnostics. It does **not** yet contain emulator cores or execute games. No game ROMs, BIOS files, proprietary firmware, or copyrighted game assets are bundled.
 
-## Current capabilities
+## Features
 
-- Dark, responsive Compose interface with Home, Library, and Settings destinations.
-- Console catalogue for NES, Game Boy/Color, Game Boy Advance, SNES, Mega Drive/Genesis, Master System, Game Gear, PC Engine, PlayStation, and Nintendo 64.
-- User-initiated document import through Android Storage Access Framework; no broad storage permission is requested.
-- File-extension identification, unknown-format rejection, persistable URI access, and a 512 MiB import-size guard.
-- Local library metadata persistence, empty states, and unavailable-core messaging.
-- Touch-control visibility and opacity preferences saved for a future player; not currently connected to game input.
-- GitHub Actions unit tests, debug APK assembly, output verification, and artifact upload.
+- Dark Compose interface with Home, Library, Store, Debug, and Settings.
+- Console catalogue for NES, Game Boy/Color, GBA, SNES, Mega Drive/Genesis, Master System, Game Gear, PC Engine, PlayStation, Nintendo 64, Atari 2600/7800/Lynx, WonderSwan, Neo Geo Pocket, ColecoVision, MSX, and Virtual Boy.
+- Android document picker import with persistable URI access, duplicate checks, supported-extension checks, and 512 MiB limit.
+- Homebrew discovery links to itch.io's homebrew tag and RetroSouls.
+- Direct HTTPS ROM file downloads through Android DownloadManager. A user must affirm they have download/use permission. Completed files are copied into Pluemo's private storage and added to the library when the user selects **Check downloads & add completed games**.
+- Download queue tracking, failed/pending/completed reporting, and download/import diagnostics.
+- Debug console with up to 500 recent events, Android logcat output, and a **Copy all logs** action.
+- Android Back navigation returns to Home, then shows an exit confirmation. Settings also has an explicit Exit app action.
+- Touch-control visibility and opacity preferences saved for a future player.
+- GitHub Actions unit tests and debug APK artifact build.
 
-## Emulator support: verified vs planned
+## Important emulator limitation
 
-| System | Current app status | Notes |
+**No emulator core or game execution runtime is integrated.** A successful download or library import does not mean a game can run. Selecting **Test launch** records a diagnostic and explains that the runtime is unavailable; it does not pretend to launch a game.
+
+| System | File catalogue | Runtime |
 |---|---|---|
-| NES, GB/GBC, GBA, SNES, Mega Drive, Master System, Game Gear, PC Engine | Library identification only | File types can be catalogued; no emulator runtime is integrated. |
-| PlayStation, Nintendo 64 | Planned | Catalogue entries only; no core or runtime included. |
+| NES, GB/GBC, GBA, SNES, Mega Drive, Master System, Game Gear, PC Engine | Extension recognition | Not integrated |
+| PlayStation, N64, Atari, Lynx, WonderSwan, Neo Geo Pocket, ColecoVision, MSX, Virtual Boy | Extension recognition where listed | Planned / not integrated |
 
-No emulator integration is currently verified or playable in Pluemo. Console identification does not prove every file variant, dump, peripheral, BIOS, or game is compatible.
+The catalogue is not a claim of complete format compatibility. Generic .bin and .iso files are intentionally rejected because they are ambiguous. The importer does not inspect ROM headers, checksums, region, integrity, BIOS requirements, multi-file disc sets, or copyright status.
 
-## Architecture
+## Store and legal use
 
-- ConsoleCatalog is the single source of truth for console metadata and extension mapping.
-- MainActivity contains Compose destinations and presentation.
-- Android Storage Access Framework grants access only to user-selected files. URI permissions are persisted for later access.
-- Future emulator adapters should declare supported systems, required firmware, license, ABI/NDK requirements, input mapping, and save-state support. Keep native core binaries separate from UI code.
+The Store is a downloader and discovery interface, not a host for commercial ROM dumps. It provides:
+- [itch.io homebrew discovery](https://itch.io/games/tag-homebrew)
+- [RetroSouls developer site](https://retrosouls.net/)
+- A direct HTTPS download field for a file whose creator or rights holder has authorized the download and intended use.
 
-## Legal game files
+Before downloading, verify the specific creator, platform, license, and distribution terms. “Homebrew”, “free”, old, or no longer sold does not by itself establish permission. Owning a cartridge/disc does not automatically authorize downloading a third-party ROM copy. Pluemo does not provide links to unauthorized commercial game collections.
 
-Pluemo does not distribute ROMs or BIOS files. Import only files you are legally entitled to use, such as:
-- Homebrew or freeware games whose creator explicitly authorizes the relevant download and use.
-- Public-domain works, where public-domain status has been checked for the applicable jurisdiction.
-- Games distributed by their rights holder under a license permitting downloading and use.
-- Your own original games or files you are otherwise authorized to possess and use.
+The direct downloader accepts HTTPS URLs with a recognized file extension, queues the transfer with Android DownloadManager, and stores completed files in app-private storage. It does not crawl third-party sites, bypass paywalls, or scrape ROM archives.
 
-A useful discovery starting point is [itch.io's Homebrew tag](https://itch.io/games/tag-homebrew) and its [free homebrew listings](https://itch.io/games/free/tag-homebrew). These are discovery pages, **not a blanket guarantee** that every listed download is a console ROM or rights-cleared for every use. Check the individual creator's page, license, platform, and distribution terms before downloading. Do not assume owning a physical cartridge or disc authorizes downloading a ROM from an unrelated site. Avoid sites offering commercial game dumps without clear rights-holder authorization.
+## Diagnostics and exit behavior
 
-The importer currently recognizes extensions, not internal ROM headers or cryptographic hashes. Generic and ambiguous extensions such as .bin and .iso are intentionally not auto-assigned to a console. A matching extension does not verify authenticity, region, integrity, or legal status. Disc-based games may require multiple companion files and/or firmware; this version does not assemble disc sets or load BIOS files.
+The Debug tab captures app start, import, removal, download queue/completion/failure, launch test, and exit confirmation events. Use **Copy all logs** to copy a diagnostic bundle to the clipboard. Logs are local to the current app process and are not uploaded automatically.
 
-## Controls and accessibility
+Pressing Android Back:
+1. Closes an open game details dialog.
+2. Returns from a secondary tab to Home.
+3. At Home, shows an Exit Pluemo? confirmation with Stay and Exit app actions.
 
-Settings expose on-screen-control visibility and opacity preferences for a future player surface. There is no active gameplay surface, so no touch input is sent to an emulator. The Compose UI uses high-contrast dark surfaces and standard Material touch components. Device landscape orientation is allowed. The navigation fade transition is disabled when Android's system animator duration scale is set to zero.
+## Architecture and legal emulator integration
+
+- ConsoleCatalog is the single source of truth for extension-to-system mapping.
+- MainActivity contains Compose destinations, download management, import workflow, and debug events.
+- Android Storage Access Framework is used for user-selected local files; broad storage permissions are not requested.
+- Any future emulator adapter must be separately evaluated for Android ABI/NDK support, per-core license, BIOS/firmware handling, audio/video, input, lifecycle, and save-state support.
+
+The [Libretro license overview](https://docs.libretro.com/development/licenses/) notes that the Libretro API is MIT-licensed, RetroArch is GPLv3, and individual cores have their own licenses, including some non-commercial licenses. Pluemo has not bundled a core because a usable, license-reviewed Android integration has not yet been implemented or tested.
 
 ## Build locally
 
-Requirements:
-- JDK 17
-- Android SDK with platform 35 and compatible build-tools
-- Gradle 8.9
+Requirements: JDK 17, Android SDK platform 35, build-tools 35.0.0, and Gradle 8.9.
 
-From the repository root:
+Run `gradle testDebugUnitTest` and `gradle assembleDebug`.
 
-```bash
-gradle testDebugUnitTest
-gradle assembleDebug
-```
+APK output: app/build/outputs/apk/debug/app-debug.apk.
 
-The debug APK is written to:
-
-```
-app/build/outputs/apk/debug/app-debug.apk
-```
-
-This repository does not currently include the Gradle Wrapper; CI installs Gradle 8.9 explicitly. Generate a wrapper locally with `gradle wrapper --gradle-version 8.9` if desired.
-
-## Download the APK from GitHub Actions
+## GitHub Actions APK
 
 1. Open the [Actions tab](https://github.com/Plutana-eng-hash/Pluemo/actions).
-2. Select the latest successful **Android APK** workflow run.
-3. Scroll to **Artifacts** at the bottom of the run summary.
-4. Download **pluemo-debug-apk** and unzip it to get app-debug.apk.
+2. Open the latest successful **Android APK** run.
+3. Download the **pluemo-debug-apk** artifact and extract app-debug.apk.
 
-The workflow runs on pushes to main/master, pull requests targeting those branches, and manual dispatch. It builds an unsigned debug APK; no signing secrets are needed. A release signing workflow can be added later using repository Actions secrets, never committed key material.
-
-## Emulator research and licensing notes
-
-- [Libretro core development overview](https://docs.libretro.com/development/cores/developing-cores/): the libretro API is a C interface for frontend/core separation; a core is a shared library and the frontend owns audio, video, and input callbacks.
-- [Libretro licensing overview](https://docs.libretro.com/development/licenses/): the Libretro API is MIT-licensed, while RetroArch is GPLv3; individual cores have their own licenses, and some are non-commercial. Audit each core independently before bundling.
-- [RetroArch source repository](https://github.com/libretro/RetroArch): reference frontend, GPLv3. It is not copied or bundled in this app.
-- [Android Storage Access Framework](https://developer.android.com/training/data-storage/shared/documents-files): Android's document picker lets users select files without broad storage permissions.
-- [Android Compose setup](https://developer.android.com/develop/ui/compose/setup-compose-dependencies-and-compiler): official Compose dependency and compiler setup guidance.
-- [itch.io Homebrew catalogue](https://itch.io/games/tag-homebrew): user-submitted homebrew discovery; each game's rights and license still require individual review.
-
-The current app intentionally does not bundle a libretro frontend or core. Although the API is permissively licensed, a usable frontend requires native loading, rendering, audio, lifecycle, input, save-state, ABI packaging, and per-core license/compliance work. That integration has not been implemented or tested on Android devices.
+The workflow builds an unsigned debug APK. A production release should be signed using protected repository secrets; never commit signing keys.
 
 ## Version
 
-1.0.0 (initial foundation)
+1.1.0
