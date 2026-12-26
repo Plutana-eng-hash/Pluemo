@@ -63,7 +63,9 @@ for core in $GENERIC_CORE_LIST; do
 done
 if [ -n "$MISSING_GENERIC" ]; then
   echo "Building missing generic cores:$MISSING_GENERIC"
-  for core in $MISSING_GENERIC; do\n    ./libretro-build-android-mk.sh "$core"\n  done
+  for core in $MISSING_GENERIC; do
+    ./libretro-build-android-mk.sh "$core"
+  done
 fi
 
 # mGBA uses CMake; configure/build it only when its final shared library is absent.
@@ -94,24 +96,14 @@ else
   echo "Cache hit: gearsystem"
 fi
 
-# BlastEm is the longest native compile; use all runner cores and keep its
-# generated objects in the Actions cache for incremental retry builds.
-if [ ! -s "$CORE_OUTPUT/blastem_libretro_android.so" ]; then
-  echo "Building BlastEm with $JOBS workers"
-  BLASTEM_NDK_LLVM="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
-  make -C "$WORK/libretro-blastem" -f Makefile.libretro platform=android-arm64 NDK_LLVM="$BLASTEM_NDK_LLVM" ANDROID_API=26 LDFLAGS="-Wl,-z,max-page-size=16384" -j"$JOBS" core
-  cp "$WORK/libretro-blastem/blastem_libretro_android.so" "$CORE_OUTPUT/blastem_libretro_android.so"
-else
-  echo "Cache hit: blastem"
-fi
-
 DEST="$ROOT/app/src/main/assets/cores/arm64-v8a"
 mkdir -p "$DEST"
 for core in $CORE_LIST; do
   file="$CORE_OUTPUT/${core}_libretro_android.so"
   if [ ! -s "$file" ]; then
     echo "::error::Missing expected emulator core output: $file"
-    find "$CORE_OUTPUT" -maxdepth 1 -type f -printf '%f (%s bytes)\\n' || true
+    find "$CORE_OUTPUT" -maxdepth 1 -type f -printf '%f (%s bytes)\
+' || true
     exit 1
   fi
   cp "$file" "$DEST/"
@@ -138,12 +130,14 @@ MANIFEST="$ROOT/EMULATOR_SOURCE_MANIFEST.txt"
   done
 } > "$MANIFEST"
 
-mkdir -p "$ROOT/build/emulator-source"
-cp -a "$WORK"/libretro-* "$ROOT/build/emulator-source/" 2>/dev/null || true
-cp -a "$LIBRETRODROID" "$ROOT/build/emulator-source/LibretroDroid"
-cp "$WORK/libretro-config.sh" "$ROOT/build/emulator-source/"
-cp "$WORK/libretro-build-android-mk.sh" "$ROOT/build/emulator-source/"
-cp "$WORK/libretro-fetch.sh" "$ROOT/build/emulator-source/"
+if [ "${GITHUB_EVENT_NAME:-push}" != "pull_request" ]; then
+  mkdir -p "$ROOT/build/emulator-source"
+  cp -a "$WORK"/libretro-* "$ROOT/build/emulator-source/" 2>/dev/null || true
+  cp -a "$LIBRETRODROID" "$ROOT/build/emulator-source/LibretroDroid"
+  cp "$WORK/libretro-config.sh" "$ROOT/build/emulator-source/"
+  cp "$WORK/libretro-build-android-mk.sh" "$ROOT/build/emulator-source/"
+  cp "$WORK/libretro-fetch.sh" "$ROOT/build/emulator-source/"
+fi
 
 LICENSE_DIR="$ROOT/app/src/main/assets/licenses"
 mkdir -p "$LICENSE_DIR"
