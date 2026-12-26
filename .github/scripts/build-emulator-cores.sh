@@ -62,3 +62,23 @@ cp -a "$LIBRETRODROID" "$ROOT/build/emulator-source/LibretroDroid"
 cp "$WORK/libretro-config.sh" "$ROOT/build/emulator-source/"
 cp "$WORK/libretro-build-android-mk.sh" "$ROOT/build/emulator-source/"
 cp "$WORK/libretro-fetch.sh" "$ROOT/build/emulator-source/"
+
+# Ship the frontend and each core's original license notices inside the APK.
+LICENSE_DIR="$ROOT/app/src/main/assets/licenses"
+mkdir -p "$LICENSE_DIR"
+cp "$LIBRETRODROID/LICENSE" "$LICENSE_DIR/LibretroDroid-GPL-3.0.txt"
+for core in $CORE_LIST; do
+  source_dir="$WORK/libretro-$core"
+  found=0
+  for license_name in LICENSE COPYING LICENSE.txt COPYING.txt; do
+    if [ -s "$source_dir/$license_name" ]; then
+      cp "$source_dir/$license_name" "$LICENSE_DIR/$core-$license_name"
+      found=1
+      break
+    fi
+  done
+  if [ "$found" -eq 0 ]; then
+    echo "No root license file found for $core; inspect the source snapshot." >&2
+  fi
+done
+cp "$ROOT/third_party/EMULATOR_SOURCE_LICENSES.md" "$LICENSE_DIR/THIRD_PARTY_NOTICES.md"
