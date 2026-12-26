@@ -67,7 +67,7 @@ object PluemoDebug {
         while (entries.size > 500) entries.removeAt(0)
         android.util.Log.i("Pluemo", message)
     }
-    fun all(): String = (listOf("Pluemo diagnostic log", "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})", "Player: RetroArch external integration") + entries.toList()).joinToString("\n")
+    fun all(): String = (listOf("Pluemo diagnostic log", "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})", "Player: embedded Libretro runtime") + entries.toList()).joinToString("\n")
 }
 
 class MainActivity : androidx.activity.ComponentActivity() {
@@ -196,13 +196,13 @@ fun PluemoApp(onExit: () -> Unit) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(entry.console, color = Mint, fontWeight = FontWeight.SemiBold)
                         Text("File status: ${if (entry.uri.isBlank()) "console catalogue entry" else "in your library"}", color = Muted)
-                        val runtime = system?.retroArchCore
-                        Text(if (runtime != null) "Player: RetroArch · core: ${runtime.removeSuffix("_libretro_android.so")}" else "Player: not configured for this console", color = if (runtime != null) Mint else Warn)
-                        Text(if (entry.uri.isBlank()) "Choose a game from your library to play." else "Pluemo opens RetroArch and passes it your game file and matching core.", color = Muted, fontSize = 13.sp)
+                        val runtime = system?.coreFileName
+                        Text(if (runtime != null) "Built-in player · core: ${runtime.removeSuffix("_libretro_android.so")}" else "Player: not configured for this console", color = if (runtime != null) Mint else Warn)
+                        Text(if (entry.uri.isBlank()) "Choose a game from your library to play." else "Pluemo runs this game in its built-in player.", color = Muted, fontSize = 13.sp)
                     }
                 },
                 confirmButton = {
-                    if (entry.uri.isNotBlank() && system?.retroArchCore != null) {
+                    if (entry.uri.isNotBlank() && system?.coreFileName != null) {
                         TextButton(onClick = {
                             notice = launchEmbeddedPlayer(context, entry, system)
                             selected = null
@@ -248,7 +248,7 @@ private fun HomeScreen(games: List<GameEntry>, onLibrary: () -> Unit, onImport: 
             Text("Systems", color = Paper, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             Text("Eight systems have built-in emulators. Other formats are catalogued but cannot launch yet.", color = Muted, fontSize = 13.sp)
         }
-        items(ConsoleCatalog.systems.filter { it.retroArchCore != null }) { system ->
+        items(ConsoleCatalog.systems.filter { it.coreFileName != null }) { system ->
             Row(Modifier.fillMaxWidth().clickable { onConsole(system) }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(system.name, color = Paper, modifier = Modifier.weight(1f))
                 Text("RetroArch ›", color = Mint, fontSize = 12.sp)
@@ -333,7 +333,7 @@ private fun StoreScreen(onDownload: (String, String) -> Unit, onCheck: () -> Uni
                 Box {
                     OutlinedButton(onClick = { consoleMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Target console: ${selectedConsole.name}", color = Paper) }
                     DropdownMenu(expanded = consoleMenuExpanded, onDismissRequest = { consoleMenuExpanded = false }) {
-                        ConsoleCatalog.systems.filter { it.retroArchCore != null }.forEach { system -> DropdownMenuItem(text = { Text(system.name) }, onClick = { selectedConsole = system; consoleMenuExpanded = false }) }
+                        ConsoleCatalog.systems.filter { it.coreFileName != null }.forEach { system -> DropdownMenuItem(text = { Text(system.name) }, onClick = { selectedConsole = system; consoleMenuExpanded = false }) }
                     }
                 }
                 OutlinedTextField(value = url, onValueChange = { url = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Direct HTTPS download URL") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Paper, unfocusedTextColor = Paper, focusedBorderColor = Mint, unfocusedBorderColor = Muted, focusedLabelColor = Mint, unfocusedLabelColor = Muted))
