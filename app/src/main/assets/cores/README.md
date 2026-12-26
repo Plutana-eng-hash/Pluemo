@@ -1,13 +1,16 @@
 # Bundled emulator cores
 
-The Android build workflow compiles these Libretro cores from upstream source for arm64-v8a and packages them into the Pluemo APK:
+The Android build workflow compiles these cores from upstream source for arm64-v8a:
 
-- Nestopia: https://github.com/libretro/nestopia
-- Gambatte: https://github.com/libretro/gambatte-libretro
-- mGBA: https://github.com/libretro/mgba
-- Snes9x: https://github.com/libretro/snes9x
-- Genesis Plus GX: https://github.com/libretro/Genesis-Plus-GX
-- Mednafen/Beetle PCE Fast: https://github.com/libretro/beetle-pce-fast-libretro
+- Nestopia (NES): https://github.com/libretro/nestopia
+- Gambatte (Game Boy / Color): https://github.com/libretro/gambatte-libretro
+- mGBA (Game Boy Advance): https://github.com/libretro/mgba
+- Mednafen Supafaust (SNES): https://github.com/libretro/supafaust
+- BlastEm (Mega Drive / Genesis, Master System, Game Gear): https://github.com/libretro/blastem
+- Gearsystem (Master System / Game Gear): https://github.com/drhelius/Gearsystem
+- Mednafen/Beetle PCE Fast (PC Engine): https://github.com/libretro/beetle-pce-fast-libretro
+
+Genesis Plus GX and Snes9x are intentionally not bundled: their Libretro versions are listed as non-commercial by the Libretro project. Pluemo instead uses redistributable alternatives for those systems.
 
 The LibretroDroid frontend is GPL-3.0: https://github.com/Swordfish90/LibretroDroid
-Each core retains its own upstream license. The build workflow records exact source commit IDs and packages the corresponding source snapshot as a separate GitHub Actions artifact. No ROMs, BIOS files, commercial game files, or proprietary firmware are included.
+Each core retains its own upstream license. The build workflow records exact source commit IDs and packages matching source snapshots in the source artifact. No ROMs, BIOS files, commercial game files, or proprietary firmware are included.
