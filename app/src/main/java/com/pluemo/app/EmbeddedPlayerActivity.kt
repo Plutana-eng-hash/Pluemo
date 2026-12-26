@@ -20,6 +20,9 @@ import com.swordfish.libretrodroid.session.SessionConfig
 import com.swordfish.libretrodroid.session.SessionState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class EmbeddedPlayerActivity : ComponentActivity() {
@@ -194,28 +197,28 @@ class EmbeddedPlayerActivity : ComponentActivity() {
         return file.takeIf { it.isFile && it.length() in 1..(16L * 1024L * 1024L) }?.readBytes()
     }
 
-    override fun onStop() {
-        super.onStop()
-        if (sessionCreated) lifecycleScope.launch {
-            try {
-                val data = LibretroDroidSession.serializeSRAM()
-                if (data.isNotEmpty()) {
-                    File(EmbeddedCoreInstaller.saveDirectory(this@EmbeddedPlayerActivity), "${File(gamePath).name}.srm").writeBytes(data)
-                    PluemoDebug.add("Saved game SRAM: $gameName (${data.size} bytes)")
-                }
-                val state = LibretroDroidSession.serializeState()
+    private suspend fun persistSaveData() {
+        try {
+            val sram = LibretroDroidSession.serializeSRAM()
+            val state = LibretroDroidSession.serializeState()
+            withContext(Dispatchers.IO) {
+                val directory = EmbeddedCoreInstaller.saveDirectory(this@EmbeddedPlayerActivity)
+                if (sram.isNotEmpty()) File(directory, "${File(gamePath).name}.srm").writeBytes(sram)
                 if (state.isNotEmpty() && state.size <= 64 * 1024 * 1024) {
-                    File(EmbeddedCoreInstaller.saveDirectory(this@EmbeddedPlayerActivity), "${File(gamePath).name}.state").writeBytes(state)
-                    PluemoDebug.add("Saved game state: $gameName (${state.size} bytes)")
+                    File(directory, "${File(gamePath).name}.state").writeBytes(state)
                 }
-            } catch (error: Exception) {
-                PluemoDebug.add("SRAM save failed for $gameName: ${error.message}")
             }
+            PluemoDebug.add("Saved game data: $gameName / SRAM=${sram.size} bytes / state=${state.size} bytes")
+        } catch (error: Exception) {
+            PluemoDebug.add("Save-data persistence failed for $gameName: ${error.message}")
         }
     }
 
     override fun onPause() {
-        if (sessionCreated) LibretroDroidSession.stop()
+        if (sessionCreated) {
+            runBlocking { persistSaveData() }
+            LibretroDroidSession.stop()
+        }
         super.onPause()
     }
 
