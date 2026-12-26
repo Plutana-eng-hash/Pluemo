@@ -85,3 +85,14 @@ jobs:
           path: build-artifacts/*
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload matching emulator source code and licenses
+        uses: actions/upload-artifact@v4
+        with:
+          name: pluemo-emulator-sources
+          path: |
+            build-artifacts/pluemo-emulator-sources.tar.gz
+            build-artifacts/EMULATOR_SOURCE_MANIFEST.txt
+            build-artifacts/source-notices/*
+          if-no-files-found: error
+          retention-days: 30
