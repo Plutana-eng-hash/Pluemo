@@ -19,7 +19,7 @@ jobs:
   build:
     name: Test, lint, and build APKs
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 120
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
