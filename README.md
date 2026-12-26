@@ -13,10 +13,10 @@ Pluemo uses the LibretroDroid Android frontend and packages its own native Libre
 | Nintendo Entertainment System | Nestopia | .nes, .unf |
 | Game Boy / Game Boy Color | Gambatte | .gb, .gbc |
 | Game Boy Advance | mGBA | .gba |
-| Super Nintendo | Snes9x | .sfc, .smc |
-| Mega Drive / Genesis | Genesis Plus GX | .md, .gen |
-| Master System | Genesis Plus GX | .sms |
-| Game Gear | Genesis Plus GX | .gg |
+| Super Nintendo | Mednafen Supafaust | .sfc, .smc, .fig |
+| Mega Drive / Genesis | BlastEm | .md, .gen, .smd |
+| Master System | Gearsystem | .sms, .sg |
+| Game Gear | Gearsystem | .gg |
 | PC Engine / TurboGrafx-16 | Mednafen/Beetle PCE Fast | .pce |
 
 Other systems remain visible in the catalogue for file organization, but are explicitly marked as not yet playable. PlayStation, Nintendo 64, Atari, WonderSwan, Neo Geo Pocket, ColecoVision, MSX and Virtual Boy are not falsely advertised as supported until their cores and requirements are integrated and tested.
@@ -48,7 +48,7 @@ The initial bundled core set targets **arm64-v8a**, including modern Samsung pho
 
 ## Source and licensing
 
-The Libretro API is MIT-licensed. LibretroDroid is GPL-3.0. Each emulator core retains its own upstream license; see [third_party/EMULATOR_SOURCE_LICENSES.md](third_party/EMULATOR_SOURCE_LICENSES.md) and the license files in the generated source artifact.
+The Libretro API is MIT-licensed. LibretroDroid is GPL-3.0. The selected core set avoids cores marked non-commercial by Libretro. Each emulator core retains its own upstream license; see [third_party/EMULATOR_SOURCE_LICENSES.md](third_party/EMULATOR_SOURCE_LICENSES.md) and the license files in the generated source artifact.
 
 The core build workflow records the exact upstream source revisions in **EMULATOR_SOURCE_MANIFEST.txt** and uploads a **pluemo-emulator-sources** artifact containing the matching source snapshot. The compiled emulator libraries are included in the APK. Source links and license notices are provided for every bundled core.
 
