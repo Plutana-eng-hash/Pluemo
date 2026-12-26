@@ -18,6 +18,7 @@ import com.swordfish.libretrodroid.session.LibretroDroidSession
 import com.swordfish.libretrodroid.session.SessionConfig
 import com.swordfish.libretrodroid.session.SessionState
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import java.io.File
 
 class EmbeddedPlayerActivity : ComponentActivity() {
@@ -50,8 +51,7 @@ class EmbeddedPlayerActivity : ComponentActivity() {
             val game = File(gamePath)
             check(core.isFile && core.length() > 4096L) { "Built-in emulator core is missing." }
             check(game.isFile && game.length() > 0L) { "Game file is missing or empty." }
-            val refreshRate = (if (android.os.Build.VERSION.SDK_INT >= 30) display?.refreshRate
-                else windowManager.defaultDisplay.refreshRate)?.takeIf { it > 0f } ?: 60f
+            val refreshRate = windowManager.defaultDisplay.refreshRate.takeIf { it > 0f } ?: 60f
             val config = SessionConfig(
                 coreFilePath = core.absolutePath,
                 game = SessionConfig.GameSource.Path(game.absolutePath),
@@ -170,7 +170,7 @@ class EmbeddedPlayerActivity : ComponentActivity() {
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        if (event.source and android.view.InputDevice.SOURCE_JOYSTICK == android.view.InputDevice.SOURCE_JOYSTICK &&
+        if ((event.source and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK &&
             event.action == MotionEvent.ACTION_MOVE && sessionCreated) {
             LibretroDroidSession.sendMotionEvent(
                 LibretroDroidSession.MOTION_SOURCE_ANALOG_LEFT,
