@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.view.SurfaceView
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -14,72 +13,99 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
-import com.swordfish.libretrodroid.session.LibretroDroidSession
-import com.swordfish.libretrodroid.session.InitialState
-import com.swordfish.libretrodroid.session.SessionConfig
-import com.swordfish.libretrodroid.session.SessionState
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.collect
+import com.swordfish.libretrodroid.GLRetroView
+import com.swordfish.libretrodroid.GLRetroViewData
+import com.swordfish.libretrodroid.ShaderConfig
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import java.io.File
 
 class EmbeddedPlayerActivity : ComponentActivity() {
-    private var sessionCreated = false
-    private var dpadX = 0f
-    private var dpadY = 0f
+    private lateinit var retroView: GLRetroView
     private lateinit var gamePath: String
     private lateinit var gameName: String
+    private var saveRequested = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = (
             View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
                 View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
             )
+
         gamePath = intent.getStringExtra(EXTRA_GAME_PATH) ?: return failAndClose("Missing game file path.")
         val corePath = intent.getStringExtra(EXTRA_CORE_PATH) ?: return failAndClose("Missing built-in emulator core.")
         gameName = intent.getStringExtra(EXTRA_GAME_NAME) ?: File(gamePath).name
-
-        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val surface = SurfaceView(this).apply { keepScreenOn = true; isFocusable = true; isFocusableInTouchMode = true }
-        root.addView(surface, FrameLayout.LayoutParams(-1, -1))
-        root.addView(buildTouchControls(), FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        setContentView(root)
 
         try {
             val core = File(corePath)
             val game = File(gamePath)
             check(core.isFile && core.length() > 4096L) { "Built-in emulator core is missing." }
             check(game.isFile && game.length() > 0L) { "Game file is missing or empty." }
-            val refreshRate = windowManager.defaultDisplay.refreshRate.takeIf { it > 0f } ?: 60f
-            val config = SessionConfig(
-                coreFilePath = core.absolutePath,
-                game = SessionConfig.GameSource.Path(game.absolutePath),
-                systemDirectory = EmbeddedCoreInstaller.systemDirectory(this).absolutePath,
-                savesDirectory = EmbeddedCoreInstaller.saveDirectory(this).absolutePath,
-                glesVersion = SessionConfig.GlesVersion.GLES_3,
-                refreshRate = refreshRate,
-                preferLowLatencyAudio = true,
+
+            val data = GLRetroViewData(this).apply {
+                coreFilePath = core.absolutePath
+                gameFilePath = game.absolutePath
+                systemDirectory = EmbeddedCoreInstaller.systemDirectory(this@EmbeddedPlayerActivity).absolutePath
+                savesDirectory = EmbeddedCoreInstaller.saveDirectory(this@EmbeddedPlayerActivity).absolutePath
+                saveRAMState = loadSram()
+                shader = ShaderConfig.Sharp
+                preferLowLatencyAudio = true
                 rumbleEventsEnabled = true
-            )
-            LibretroDroidSession.create(config, initialSram = loadSram(), initialState = loadSaveState())
-            sessionCreated = true
-            LibretroDroidSession.attach(surface)
-            lifecycleScope.launch {
-                LibretroDroidSession.state.collect { state ->
-                    if (state is SessionState.Failed) {
-                        PluemoDebug.add("Embedded emulator failed: ${state.error.javaClass.simpleName}: ${state.error.message}")
-                        Toast.makeText(this@EmbeddedPlayerActivity, "Emulator error: ${state.error.message}", Toast.LENGTH_LONG).show()
-                    }
-                }
             }
+            retroView = GLRetroView(this, data)
+            retroView.isFocusable = true
+            retroView.isFocusableInTouchMode = true
+
+            val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+            root.addView(retroView, FrameLayout.LayoutParams(-1, -1))
+            root.addView(buildTouchControls(), FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+            setContentView(root)
+
+            // LibretroDroid owns native create/resume/pause/destroy through the Activity lifecycle.
+            lifecycle.addObserver(retroView)
+            observePlayerEvents()
         } catch (error: Exception) {
             PluemoDebug.add("Embedded player initialization failed: ${error.javaClass.simpleName}: ${error.message}")
             failAndClose(error.message ?: "Could not initialize built-in emulator.")
+        }
+    }
+
+    private fun observePlayerEvents() {
+        lifecycleScope.launch {
+            retroView.getGLRetroErrors().collect { code ->
+                val message = when (code) {
+                    GLRetroView.ERROR_LOAD_LIBRARY -> "Could not load the emulator core."
+                    GLRetroView.ERROR_LOAD_GAME -> "The game file could not be loaded by this core."
+                    GLRetroView.ERROR_GL_NOT_COMPATIBLE -> "This device's graphics driver is not compatible."
+                    GLRetroView.ERROR_SERIALIZATION -> "The emulator could not restore or save game data."
+                    else -> "The emulator reported error $code."
+                }
+                PluemoDebug.add("Embedded emulator error: $message")
+                Toast.makeText(this@EmbeddedPlayerActivity, message, Toast.LENGTH_LONG).show()
+            }
+        }
+        lifecycleScope.launch {
+            retroView.getGLRetroEvents().collect { event ->
+                if (event == GLRetroView.GLRetroEvents.SurfaceCreated && !saveRequested) {
+                    saveRequested = true
+                    val state = loadSaveState()
+                    if (state != null) {
+                        launch(Dispatchers.IO) {
+                            try {
+                                retroView.unserializeState(state)
+                                PluemoDebug.add("Restored saved state: $gameName (${state.size} bytes)")
+                            } catch (error: Exception) {
+                                PluemoDebug.add("Save-state restore failed for $gameName: ${error.message}")
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -92,12 +118,12 @@ class EmbeddedPlayerActivity : ComponentActivity() {
         }
         val dpad = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
         val middle = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        middle.addView(control("◀") { setDpad(-1f, 0f) })
-        middle.addView(control("●") { setDpad(0f, 0f) })
-        middle.addView(control("▶") { setDpad(1f, 0f) })
-        dpad.addView(control("▲") { setDpad(0f, -1f) })
+        middle.addView(control("◀") { sendDpad(-1f, 0f) })
+        middle.addView(control("●") { sendDpad(0f, 0f) })
+        middle.addView(control("▶") { sendDpad(1f, 0f) })
+        dpad.addView(control("▲") { sendDpad(0f, -1f) })
         dpad.addView(middle)
-        dpad.addView(control("▼") { setDpad(0f, 1f) })
+        dpad.addView(control("▼") { sendDpad(0f, 1f) })
         bar.addView(dpad, LinearLayout.LayoutParams(0, -2, 1f))
         val actions = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL }
         actions.addView(keyControl("B", KeyEvent.KEYCODE_BUTTON_B))
@@ -118,7 +144,7 @@ class EmbeddedPlayerActivity : ComponentActivity() {
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> { down(); true }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { setDpad(0f, 0f); true }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { sendDpad(0f, 0f); true }
                     else -> true
                 }
             }
@@ -133,61 +159,69 @@ class EmbeddedPlayerActivity : ComponentActivity() {
             setBackgroundColor(0xAA263449.toInt())
             setPadding(18, 12, 18, 12)
             setOnTouchListener { _, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> LibretroDroidSession.sendKeyEvent(KeyEvent.ACTION_DOWN, key)
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> LibretroDroidSession.sendKeyEvent(KeyEvent.ACTION_UP, key)
+                if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_UP) {
+                    retroView.sendKeyEvent(event.action, key)
+                } else if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                    retroView.sendKeyEvent(KeyEvent.ACTION_UP, key)
                 }
                 true
             }
         }
 
-    private fun setDpad(x: Float, y: Float) {
-        dpadX = x
-        dpadY = y
-        if (sessionCreated) LibretroDroidSession.sendMotionEvent(LibretroDroidSession.MOTION_SOURCE_DPAD, x, y)
+    private fun sendDpad(x: Float, y: Float) {
+        if (::retroView.isInitialized) retroView.sendMotionEvent(GLRetroView.MOTION_SOURCE_DPAD, x, y)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val supported = setOf(
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,
-            KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
-            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
-            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT
-        )
-        if (event.keyCode in supported) {
-            LibretroDroidSession.sendKeyEvent(event.action, event.keyCode)
-            return true
+        if (::retroView.isInitialized) {
+            val supported = setOf(
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,
+                KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
+                KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+                KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
+                KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT
+            )
+            if (event.keyCode in supported) {
+                val key = when (event.keyCode) {
+                    KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
+                    KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A
+                    KeyEvent.KEYCODE_BUTTON_X -> KeyEvent.KEYCODE_BUTTON_Y
+                    KeyEvent.KEYCODE_BUTTON_Y -> KeyEvent.KEYCODE_BUTTON_X
+                    else -> event.keyCode
+                }
+                retroView.sendKeyEvent(event.action, key)
+                return true
+            }
         }
         return super.dispatchKeyEvent(event)
     }
 
-    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        if ((event.source and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK &&
-            event.action == MotionEvent.ACTION_MOVE && sessionCreated) {
-            LibretroDroidSession.sendMotionEvent(
-                LibretroDroidSession.MOTION_SOURCE_DPAD,
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (::retroView.isInitialized &&
+            (event.source and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK &&
+            event.action == MotionEvent.ACTION_MOVE) {
+            retroView.sendMotionEvent(
+                GLRetroView.MOTION_SOURCE_DPAD,
                 event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y)
             )
-            LibretroDroidSession.sendMotionEvent(
-                LibretroDroidSession.MOTION_SOURCE_ANALOG_LEFT,
+            retroView.sendMotionEvent(
+                GLRetroView.MOTION_SOURCE_ANALOG_LEFT,
                 event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y)
             )
-            LibretroDroidSession.sendMotionEvent(
-                LibretroDroidSession.MOTION_SOURCE_ANALOG_RIGHT,
+            retroView.sendMotionEvent(
+                GLRetroView.MOTION_SOURCE_ANALOG_RIGHT,
                 event.getAxisValue(MotionEvent.AXIS_Z), event.getAxisValue(MotionEvent.AXIS_RZ)
             )
             return true
         }
-        return super.onGenericMotionEvent(event)
+        return super.dispatchGenericMotionEvent(event)
     }
 
-    private fun loadSaveState(): InitialState? {
+    private fun loadSaveState(): ByteArray? {
         val file = File(EmbeddedCoreInstaller.saveDirectory(this), "${File(gamePath).name}.state")
-        val data = file.takeIf { it.isFile && it.length() in 1..(64L * 1024L * 1024L) }?.readBytes() ?: return null
-        PluemoDebug.add("Restoring saved state: $gameName (${data.size} bytes)")
-        return InitialState(data)
+        return file.takeIf { it.isFile && it.length() in 1..(64L * 1024L * 1024L) }?.readBytes()
     }
 
     private fun loadSram(): ByteArray? {
@@ -195,50 +229,27 @@ class EmbeddedPlayerActivity : ComponentActivity() {
         return file.takeIf { it.isFile && it.length() in 1..(16L * 1024L * 1024L) }?.readBytes()
     }
 
-    private suspend fun persistSaveData() {
-        try {
-            val sram = LibretroDroidSession.serializeSRAM()
-            val state = LibretroDroidSession.serializeState()
-            withContext(Dispatchers.IO) {
+    private fun persistSaveData() {
+        if (!::retroView.isInitialized) return
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val sram = retroView.serializeSRAM()
+                val state = retroView.serializeState()
                 val directory = EmbeddedCoreInstaller.saveDirectory(this@EmbeddedPlayerActivity)
                 if (sram.isNotEmpty()) File(directory, "${File(gamePath).name}.srm").writeBytes(sram)
                 if (state.isNotEmpty() && state.size <= 64 * 1024 * 1024) {
                     File(directory, "${File(gamePath).name}.state").writeBytes(state)
                 }
+                PluemoDebug.add("Saved game data: $gameName / SRAM=${sram.size} bytes / state=${state.size} bytes")
+            } catch (error: Exception) {
+                PluemoDebug.add("Save-data persistence failed for $gameName: ${error.message}")
             }
-            PluemoDebug.add("Saved game data: $gameName / SRAM=${sram.size} bytes / state=${state.size} bytes")
-        } catch (error: Exception) {
-            PluemoDebug.add("Save-data persistence failed for $gameName: ${error.message}")
         }
     }
 
     override fun onPause() {
-        if (sessionCreated) runBlocking { persistSaveData() }
+        persistSaveData()
         super.onPause()
-    }
-
-    override fun onStart() {
-        super.onStart()
-        if (sessionCreated) LibretroDroidSession.start()
-    }
-
-    override fun onStop() {
-        if (sessionCreated) LibretroDroidSession.stop()
-        super.onStop()
-    }
-
-    override fun onDestroy() {
-        if (sessionCreated) {
-            try {
-                LibretroDroidSession.stop()
-                LibretroDroidSession.detach()
-                LibretroDroidSession.destroy()
-            } catch (error: Exception) {
-                PluemoDebug.add("Player shutdown warning: ${error.message}")
-            }
-            sessionCreated = false
-        }
-        super.onDestroy()
     }
 
     private fun failAndClose(message: String) {
