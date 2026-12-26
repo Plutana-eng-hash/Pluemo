@@ -8,7 +8,7 @@ Pluemo is a dark, mobile-first Android retro-game library and homebrew discovery
 
 - Dark Compose interface with Home, Games, Store, and More navigation; diagnostics and settings live under More.
 - Console catalogue for NES, Game Boy/Color, GBA, SNES, Mega Drive/Genesis, Master System, Game Gear, PC Engine, PlayStation, Nintendo 64, Atari 2600/7800/Lynx, WonderSwan, Neo Geo Pocket, ColecoVision, MSX, and Virtual Boy.
-- Android document picker import with persistable URI access, duplicate checks, supported-extension checks, and a 512 MiB limit.
+- Searchable game library with live title/console filtering, Android document picker import, persistable URI access, duplicate checks, supported-extension checks, and a 512 MiB limit.
 - Homebrew discovery links to itch.io's homebrew tag and RetroSouls.
 - Direct HTTPS ROM file downloads through Android DownloadManager. The user must affirm they have download/use permission. Completed files are copied into Pluemo's private storage and added to the library when the user selects **Check downloads & add completed games**.
 - Download queue tracking, failed/pending/completed reporting, and download/import diagnostics.
