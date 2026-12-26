@@ -27,7 +27,7 @@ Other systems remain visible in the catalogue for file organization, but are exp
 - On-screen directional pad and A/B buttons.
 - Physical Android gamepad D-pad, face buttons, start/select and analog-left-stick input.
 - Low-latency audio preference and device refresh-rate configuration.
-- Automatic per-game save-RAM restore and save on backgrounding.
+- Automatic per-game save-RAM and save-state restore/save on backgrounding.
 - Full-screen landscape player with screen kept awake.
 - Core extraction into Pluemo's private files directory; no broad storage permission.
 - Diagnostics for missing core assets, invalid ELF libraries, missing games, initialization errors and session failures.
@@ -48,7 +48,7 @@ The initial bundled core set targets **arm64-v8a**, including modern Samsung pho
 
 ## Source and licensing
 
-The Libretro API is MIT-licensed. LibretroDroid is GPL-3.0. The selected core set avoids cores marked non-commercial by Libretro. Each emulator core retains its own upstream license; see [third_party/EMULATOR_SOURCE_LICENSES.md](third_party/EMULATOR_SOURCE_LICENSES.md) and the license files in the generated source artifact.
+Pluemo is licensed under GPL-3.0 because it integrates LibretroDroid. The Libretro API is MIT-licensed. The selected core set avoids cores marked non-commercial by Libretro. Each emulator core retains its own upstream license; see [third_party/EMULATOR_SOURCE_LICENSES.md](third_party/EMULATOR_SOURCE_LICENSES.md) and the license files in the generated source artifact.
 
 The core build workflow records the exact upstream source revisions in **EMULATOR_SOURCE_MANIFEST.txt** and uploads a **pluemo-emulator-sources** artifact containing the matching source snapshot. The compiled emulator libraries are included in the APK. Source links and license notices are provided for every bundled core.
 
@@ -59,8 +59,8 @@ Upstream projects:
 - [Nestopia](https://github.com/libretro/nestopia)
 - [Gambatte](https://github.com/libretro/gambatte-libretro)
 - [mGBA](https://github.com/libretro/mgba)
-- [Snes9x](https://github.com/libretro/snes9x)
-- [Genesis Plus GX](https://github.com/libretro/Genesis-Plus-GX)
+- [Mednafen Supafaust](https://github.com/libretro/supafaust)
+- [BlastEm](https://github.com/libretro/blastem)\n- [Gearsystem](https://github.com/drhelius/Gearsystem)
 - [Mednafen/Beetle PCE Fast](https://github.com/libretro/beetle-pce-fast-libretro)
 - [Libretro license overview](https://docs.libretro.com/development/licenses/)
 
@@ -102,7 +102,7 @@ The release variant is currently unsigned. Sign it with your own protected relea
 1. Open the [Actions tab](https://github.com/Plutana-eng-hash/Pluemo/actions).
 2. Open the latest successful **Android APK** run.
 3. Download the `pluemo-android-apks` artifact.
-4. Install `Pluemo-debug.apk`, or sign `Pluemo-release-unsigned.apk) with your own key.
+4. Install `Pluemo-debug.apk`, or sign `Pluemo-release-unsigned.apk` with your own key.
 5. The artifact also includes SHA-256 checksums, the emulator source manifest, license notices and the matching emulator source snapshot archive.
 
 The workflow runs on pushes to main/master, pull requests, manual dispatch and version tags matching `v*`. Artifacts are retained for 30 days.
