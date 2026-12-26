@@ -21,7 +21,15 @@ export JOBS=2
 test -x "$ANDROID_NDK_HOME/ndk-build"
 
 # Reuse cached core source trees and compiled .so files when present.
-./libretro-fetch.sh $CORE_LIST
+NEEDS_CORE_FETCH=0
+for core in $CORE_LIST; do
+  if [ ! -d "$WORK/libretro-$core/.git" ]; then NEEDS_CORE_FETCH=1; fi
+done
+if [ "$NEEDS_CORE_FETCH" -eq 1 ]; then
+  ./libretro-fetch.sh $CORE_LIST
+else
+  echo "All emulator source repositories restored from Actions cache; skipping git pulls."
+fi
 
 CORE_OUTPUT="$WORK/dist/android/arm64-v8a"
 mkdir -p "$CORE_OUTPUT"
