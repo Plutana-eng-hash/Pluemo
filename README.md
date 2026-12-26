@@ -14,7 +14,7 @@ Pluemo uses the LibretroDroid Android frontend and packages its own native Libre
 | Game Boy / Game Boy Color | Gambatte | .gb, .gbc |
 | Game Boy Advance | mGBA | .gba |
 | Super Nintendo | Mednafen Supafaust | .sfc, .smc, .fig |
-| Mega Drive / Genesis | BlastEm | .md, .gen, .smd |
+| Mega Drive / Genesis | Genesis Plus GX | .md, .gen, .smd |
 | Master System | Gearsystem | .sms, .sg |
 | Game Gear | Gearsystem | .gg |
 | PC Engine / TurboGrafx-16 | Mednafen/Beetle PCE Fast | .pce |
