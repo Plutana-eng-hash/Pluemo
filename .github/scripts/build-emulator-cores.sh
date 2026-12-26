@@ -21,6 +21,13 @@ export JOBS=2
 test -x "$ANDROID_NDK_HOME/ndk-build"
 
 ./libretro-fetch.sh $CORE_LIST
+
+# Mark all NDK-built core libraries as compatible with Android 15+ 16 KB pages.
+while IFS= read -r app_mk; do
+  grep -q "APP_SUPPORT_FLEXIBLE_PAGE_SIZES" "$app_mk" || echo "APP_SUPPORT_FLEXIBLE_PAGE_SIZES := true" >> "$app_mk"
+  grep -q "max-page-size=16384" "$app_mk" || echo "APP_LDFLAGS += -Wl,-z,max-page-size=16384" >> "$app_mk"
+done < <(find "$WORK" -path "*/jni/Application.mk" -o -path "*/platforms/libretro/jni/Application.mk")
+
 ./libretro-build-android-mk.sh $BUILD_LIST
 
 # mGBA uses CMake for its Libretro core rather than an Android.mk project.
@@ -43,7 +50,7 @@ cp "$WORK/libretro-gearsystem/platforms/libretro/libs/arm64-v8a/libretro.so" "$W
 
 # BlastEm has a dedicated Android NDK make target rather than an ndk-build project.
 BLASTEM_NDK_LLVM="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
-make -C "$WORK/libretro-blastem" -f Makefile.libretro platform=android-arm64 NDK_LLVM="$BLASTEM_NDK_LLVM" ANDROID_API=26 -j2 core
+make -C "$WORK/libretro-blastem" -f Makefile.libretro platform=android-arm64 NDK_LLVM="$BLASTEM_NDK_LLVM" ANDROID_API=26 LDFLAGS="-Wl,-z,max-page-size=16384" -j2 core
 cp "$WORK/libretro-blastem/blastem_libretro_android.so" "$WORK/dist/android/arm64-v8a/blastem_libretro_android.so"
 
 DEST="$ROOT/app/src/main/assets/cores/arm64-v8a"
