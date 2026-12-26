@@ -23,8 +23,9 @@ object EmbeddedCoreInstaller {
                 FileOutputStream(temporary).use { output -> input.copyTo(output) }
             }
             require(temporary.length() > 4096L) { "Bundled core is missing or incomplete: $coreFileName" }
-            val magic = temporary.inputStream().use { it.readNBytes(4) }
-            require(magic.size == 4 && magic[0] == 0x7f.toByte() && magic[1] == 'E'.code.toByte() &&
+            val magic = ByteArray(4)
+            val magicBytesRead = temporary.inputStream().use { it.read(magic) }
+            require(magicBytesRead == 4 && magic[0] == 0x7f.toByte() && magic[1] == 'E'.code.toByte() &&
                 magic[2] == 'L'.code.toByte() && magic[3] == 'F'.code.toByte()) {
                 "Bundled core is not a valid Android ELF library: $coreFileName"
             }
