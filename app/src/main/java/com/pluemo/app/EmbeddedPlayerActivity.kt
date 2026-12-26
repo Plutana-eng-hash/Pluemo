@@ -68,15 +68,7 @@ class EmbeddedPlayerActivity : ComponentActivity() {
             )
             LibretroDroidSession.create(config, initialSram = loadSram(), initialState = loadSaveState())
             sessionCreated = true
-            surface.post {
-                try {
-                    LibretroDroidSession.attach(surface)
-                    LibretroDroidSession.start()
-                    PluemoDebug.add("Embedded player started: $gameName / core=${core.name} / refresh=${refreshRate}Hz")
-                } catch (error: Exception) {
-                    failAndClose("Could not start built-in emulator: ${error.message}")
-                }
-            }
+            LibretroDroidSession.attach(surface)
             lifecycleScope.launch {
                 LibretroDroidSession.state.collect { state ->
                     if (state is SessionState.Failed) {
@@ -175,8 +167,16 @@ class EmbeddedPlayerActivity : ComponentActivity() {
         if ((event.source and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK &&
             event.action == MotionEvent.ACTION_MOVE && sessionCreated) {
             LibretroDroidSession.sendMotionEvent(
+                LibretroDroidSession.MOTION_SOURCE_DPAD,
+                event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+            )
+            LibretroDroidSession.sendMotionEvent(
                 LibretroDroidSession.MOTION_SOURCE_ANALOG_LEFT,
                 event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y)
+            )
+            LibretroDroidSession.sendMotionEvent(
+                LibretroDroidSession.MOTION_SOURCE_ANALOG_RIGHT,
+                event.getAxisValue(MotionEvent.AXIS_Z), event.getAxisValue(MotionEvent.AXIS_RZ)
             )
             return true
         }
@@ -213,16 +213,18 @@ class EmbeddedPlayerActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        if (sessionCreated) {
-            runBlocking { persistSaveData() }
-            LibretroDroidSession.stop()
-        }
+        if (sessionCreated) runBlocking { persistSaveData() }
         super.onPause()
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onStart() {
+        super.onStart()
         if (sessionCreated) LibretroDroidSession.start()
+    }
+
+    override fun onStop() {
+        if (sessionCreated) LibretroDroidSession.stop()
+        super.onStop()
     }
 
     override fun onDestroy() {
