@@ -1,32 +1,68 @@
 # Pluemo
 
-Pluemo is a dark, mobile-first Android retro-game library and homebrew discovery/download shell built with Kotlin and Jetpack Compose.
+Pluemo is a dark, mobile-first Android retro-game library and homebrew discovery/download app built with Kotlin and Jetpack Compose.
 
-> **Current status:** Pluemo imports and organizes user-selected game files, offers an HTTPS downloader for creator-authorized ROM files, tracks downloads, and records diagnostics. It uses the installed RetroArch Android app as its external emulator runtime; it does not bundle RetroArch or its cores. No game ROMs, BIOS files, proprietary firmware, or copyrighted game assets are bundled.
+## Built-in emulator
 
-## Features
+**Supported games run inside Pluemo. No separate emulator APK, external core installer, or manual core download is required.**
 
-- Dark Compose interface with Home, Games, Store, and More navigation; diagnostics and settings live under More.
-- Console catalogue for NES, Game Boy/Color, GBA, SNES, Mega Drive/Genesis, Master System, Game Gear, PC Engine, PlayStation, Nintendo 64, Atari 2600/7800/Lynx, WonderSwan, Neo Geo Pocket, ColecoVision, MSX, and Virtual Boy.
-- Searchable game library with live title/console filtering, Android document picker import, persistable URI access, duplicate checks, supported-extension checks, and a 512 MiB limit.
-- Homebrew discovery links to itch.io's homebrew tag and RetroSouls.
-- Direct HTTPS ROM file downloads through Android DownloadManager. The user must affirm they have download/use permission. Completed files are copied into Pluemo's private storage and added to the library when the user selects **Check downloads & add completed games**.
-- Download queue tracking, failed/pending/completed reporting, and download/import diagnostics.
-- Debug console with up to 500 recent events, Android logcat output, and a **Copy all logs** action.
-- Android Back navigation returns to Home, then shows an exit confirmation. Settings also has an explicit Exit app action.
-- Play handoff for NES, Game Boy, GBA, SNES, Mega Drive, Master System, Game Gear, and PC Engine through mapped RetroArch cores.
-- GitHub Actions runs unit tests and Android lint, builds debug and release variants, and uploads APKs with SHA-256 checksums.
+Pluemo uses the LibretroDroid Android frontend and packages its own native Libretro core libraries. The Android GitHub Actions workflow fetches and compiles each core from its upstream source repository for arm64-v8a, then packages the resulting shared libraries inside the APK. On first play, Pluemo copies the selected core into its private app storage and starts an in-app player Activity.
 
-## Important emulator limitation
-
-**Pluemo uses RetroArch as an external runtime.** Install RetroArch separately, open it, and install the required core through **Online Updater → Core Downloader**. Pluemo then copies the selected ROM into shared Downloads/Pluemo storage and starts RetroArch's Android activity with the ROM path and mapped core path. Actual launch depends on the selected core being installed, RetroArch storage access being granted, and the ROM being compatible. Pluemo does not silently install third-party APKs or place executable core libraries inside another app's private sandbox.
-
-| System | File catalogue | Runtime |
+| System | Built-in core | Common supported file types |
 |---|---|---|
-| NES, GB/GBC, GBA, SNES, Mega Drive, Master System, Game Gear, PC Engine | Extension recognition + RetroArch handoff | External RetroArch core required |
-| PlayStation, N64, Atari, Lynx, WonderSwan, Neo Geo Pocket, ColecoVision, MSX, Virtual Boy | Extension recognition where listed | No launch mapping yet |
+| Nintendo Entertainment System | Nestopia | .nes, .unf |
+| Game Boy / Game Boy Color | Gambatte | .gb, .gbc |
+| Game Boy Advance | mGBA | .gba |
+| Super Nintendo | Mednafen Supafaust | .sfc, .smc, .fig |
+| Mega Drive / Genesis | Genesis Plus GX | .md, .gen, .smd |
+| Master System | Gearsystem | .sms, .sg |
+| Game Gear | Gearsystem | .gg |
+| PC Engine / TurboGrafx-16 | Mednafen/Beetle PCE Fast | .pce |
 
-The catalogue is not a claim of complete format compatibility. Generic .bin and .iso files are intentionally rejected because they are ambiguous. The importer does not inspect ROM headers, checksums, region, integrity, BIOS requirements, multi-file disc sets, or copyright status.
+Other systems remain visible in the catalogue for file organization, but are explicitly marked as not yet playable. PlayStation, Nintendo 64, Atari, WonderSwan, Neo Geo Pocket, ColecoVision, MSX and Virtual Boy are not falsely advertised as supported until their cores and requirements are integrated and tested.
+
+### Player features
+
+- In-app OpenGL rendering and audio through LibretroDroid.
+- On-screen directional pad and A/B buttons.
+- Physical Android gamepad D-pad, face buttons, start/select and analog-left-stick input.
+- Low-latency audio preference and device refresh-rate configuration.
+- Automatic per-game save-RAM and save-state restore/save on backgrounding.
+- Full-screen landscape player with screen kept awake.
+- Core extraction into Pluemo's private files directory; no broad storage permission.
+- Diagnostics for missing core assets, invalid ELF libraries, missing games, initialization errors and session failures.
+
+The initial bundled core set targets **arm64-v8a**, including modern Samsung phones. Other CPU architectures are not packaged in this build yet.
+
+## App features
+
+- Dark Compose interface with Home, Games, Store and More navigation.
+- Console catalogue with explicit built-in versus not-yet-supported status.
+- Searchable game library with title/console filtering.
+- Android document picker import with persistable URI access, duplicate checks, supported-extension checks and a 512 MiB limit.
+- Homebrew discovery links to itch.io's homebrew tag and RetroSouls.
+- Direct HTTPS ROM file downloads through Android DownloadManager. The user must affirm they have download/use permission.
+- Completed downloads are copied into Pluemo's private storage and added to the library when the user selects **Check downloads & add completed games**.
+- Debug console with up to 500 recent events, Android logcat output and **Copy all logs**.
+- Android Back navigation returns to Home, then shows an exit confirmation.
+
+## Source and licensing
+
+Pluemo is licensed under GPL-3.0 because it integrates LibretroDroid. The Libretro API is MIT-licensed. The selected core set avoids cores marked non-commercial by Libretro. Each emulator core retains its own upstream license; see [third_party/EMULATOR_SOURCE_LICENSES.md](third_party/EMULATOR_SOURCE_LICENSES.md) and the license files in the generated source artifact.
+
+The core build workflow records the exact upstream source revisions in **EMULATOR_SOURCE_MANIFEST.txt** and uploads a **pluemo-emulator-sources** artifact containing the matching source snapshot. The compiled emulator libraries are included in the APK. Source links and license notices are provided for every bundled core.
+
+No game ROMs, BIOS files, proprietary firmware, or copyrighted game assets are bundled. Some systems or games may require a BIOS or firmware file; Pluemo does not distribute those files. Use only game files and firmware you are legally entitled to use.
+
+Upstream projects:
+- [LibretroDroid](https://github.com/Swordfish90/LibretroDroid)
+- [Nestopia](https://github.com/libretro/nestopia)
+- [Gambatte](https://github.com/libretro/gambatte-libretro)
+- [mGBA](https://github.com/libretro/mgba)
+- [Mednafen Supafaust](https://github.com/libretro/supafaust)
+- [BlastEm](https://github.com/libretro/blastem)\n- [Gearsystem](https://github.com/drhelius/Gearsystem)
+- [Mednafen/Beetle PCE Fast](https://github.com/libretro/beetle-pce-fast-libretro)
+- [Libretro license overview](https://docs.libretro.com/development/licenses/)
 
 ## Store and legal use
 
@@ -35,34 +71,20 @@ The Store is a downloader and discovery interface, not a host for commercial ROM
 - [RetroSouls developer site](https://retrosouls.net/)
 - A direct HTTPS download field for a file whose creator or rights holder has authorized the download and intended use.
 
-Before downloading, verify the specific creator, platform, license, and distribution terms. “Homebrew”, “free”, old, or no longer sold does not by itself establish permission. Owning a cartridge/disc does not automatically authorize downloading a third-party ROM copy. Pluemo does not provide links to unauthorized commercial game collections.
-
-The direct downloader accepts HTTPS URLs with a recognized file extension, queues the transfer with Android DownloadManager, and stores completed files in app-private storage. It does not crawl third-party sites, bypass paywalls, or scrape ROM archives.
+Before downloading, verify the specific creator, platform, license and distribution terms. “Homebrew”, “free”, old, or no longer sold does not by itself establish permission. Pluemo does not crawl third-party sites, bypass paywalls or scrape ROM archives.
 
 ## Diagnostics and exit behavior
 
-The Debug tab captures app start, import, removal, download queue/completion/failure, launch test, and exit confirmation events. Use **Copy all logs** to copy a diagnostic bundle to the clipboard. Logs are local to the current app process and are not uploaded automatically.
-
-Pressing Android Back:
-1. Closes an open game details dialog.
-2. Returns from a secondary tab to Home.
-3. At Home, shows an Exit Pluemo? confirmation with Stay and Exit app actions.
-
-## Architecture and legal emulator integration
-
-- ConsoleCatalog is the single source of truth for extension-to-system mapping.
-- MainActivity contains Compose destinations, download management, import workflow, and debug events.
-- Android Storage Access Framework is used for user-selected local files; broad storage permissions are not requested.
-- Pluemo currently uses RetroArch's documented Android activity extras (ROM and LIBRETRO). RetroArch and the matching core must be installed separately. The Android app package and core path follow Libretro's official Android instructions.
-
-The [Libretro license overview](https://docs.libretro.com/development/licenses/) notes that the Libretro API is MIT-licensed, RetroArch is GPLv3, and individual cores have their own licenses, including some non-commercial licenses. Pluemo has not bundled a core because a usable, license-reviewed Android integration has not yet been implemented or tested.
+The Debug tab captures app start, import, removal, download queue/completion/failure, core extraction, player launch/session errors and exit confirmation. Use **Copy all logs** to copy a diagnostic bundle to the clipboard. Logs are local to the current app process and are not uploaded automatically.
 
 ## Build locally
 
-Requirements: JDK 17, Android SDK platform 35, build-tools 35.0.0, and Gradle 8.9.
+Requirements: JDK 17, Android SDK platform 35, build-tools 35.0.0, Android NDK 27.2.12479018 and Gradle 8.9.
 
-Run:
+The emulator core build step requires Linux, Git, Bash and the Android NDK:
+
 ```bash
+bash .github/scripts/build-emulator-cores.sh
 gradle testDebugUnitTest
 gradle lintDebug
 gradle assembleDebug
@@ -80,11 +102,11 @@ The release variant is currently unsigned. Sign it with your own protected relea
 1. Open the [Actions tab](https://github.com/Plutana-eng-hash/Pluemo/actions).
 2. Open the latest successful **Android APK** run.
 3. Download the `pluemo-android-apks` artifact.
-4. Extract `Pluemo-debug.apk` to install the debug build, or use `Pluemo-release-unsigned.apk` as the release build input for your signing process.
-5. Verify either APK with the included `SHA256SUMS.txt` file if desired.
+4. Install `Pluemo-debug.apk`, or sign `Pluemo-release-unsigned.apk` with your own key.
+5. The artifact also includes SHA-256 checksums, the emulator source manifest, license notices and the matching emulator source snapshot archive.
 
-The workflow runs on pushes to main/master, pull requests, manual dispatch, and version tags matching `v*`. Artifacts are retained for 30 days.
+The workflow runs on pushes to main/master, pull requests, manual dispatch and version tags matching `v*`. Artifacts are retained for 30 days.
 
 ## Version
 
-1.2.0
+1.3.0

@@ -19,7 +19,7 @@ jobs:
   build:
     name: Test, lint, and build APKs
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 120
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -33,28 +33,41 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
+          packages: platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018
 
-      - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Restore native emulator build cache
+        id: emulator-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/libretro-super
+            ${{ runner.temp }}/LibretroDroid
+          key: ${{ runner.os }}-pluemo-cores-v3-ndk27-${{ hashFiles('.github/scripts/build-emulator-cores.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-pluemo-cores-v2-ndk27-
+            ${{ runner.os }}-pluemo-cores-v3-ndk27-
+
+      - name: Build emulator cores from upstream source
+        run: bash .github/scripts/build-emulator-cores.sh
+
+      # Save even when native compilation fails. The next run can resume from
+      # cached source trees and already completed core binaries/object files.
+      - name: Save partial native emulator cache
+        if: always() && steps.emulator-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ runner.temp }}/libretro-super
+            ${{ runner.temp }}/LibretroDroid
+          key: ${{ runner.os }}-pluemo-cores-v3-ndk27-${{ hashFiles('.github/scripts/build-emulator-cores.sh') }}
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
-      - name: Run unit tests
-        run: gradle testDebugUnitTest --stacktrace
-
-      - name: Run Android lint
-        run: gradle lintDebug --stacktrace
-
-      - name: Build installable debug APK
-        run: gradle assembleDebug --stacktrace
-
-      - name: Build release variant
-        run: gradle assembleRelease --stacktrace
+      - name: Test, lint, and build both APKs
+        run: gradle testDebugUnitTest lintDebug assembleDebug assembleRelease --parallel --build-cache --stacktrace
 
       - name: Verify APK outputs and generate checksums
         shell: bash
@@ -67,6 +80,12 @@ jobs:
           mkdir -p build-artifacts
           cp "$DEBUG_APK" build-artifacts/Pluemo-debug.apk
           cp "$RELEASE_APK" build-artifacts/Pluemo-release-unsigned.apk
+          cp EMULATOR_SOURCE_MANIFEST.txt build-artifacts/ 2>/dev/null || true
+          mkdir -p build-artifacts/source-notices
+          cp third_party/EMULATOR_SOURCE_LICENSES.md build-artifacts/source-notices/
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ] && [ -d build/emulator-source ]; then
+            tar -czf build-artifacts/pluemo-emulator-sources.tar.gz -C build/emulator-source .
+          fi
           cd build-artifacts
           sha256sum *.apk > SHA256SUMS.txt
           ls -lh
@@ -76,5 +95,17 @@ jobs:
         with:
           name: pluemo-android-apks
           path: build-artifacts/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload matching emulator source code and licenses
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pluemo-emulator-sources
+          path: |
+            build-artifacts/pluemo-emulator-sources.tar.gz
+            build-artifacts/EMULATOR_SOURCE_MANIFEST.txt
+            build-artifacts/source-notices/*
           if-no-files-found: error
           retention-days: 30
