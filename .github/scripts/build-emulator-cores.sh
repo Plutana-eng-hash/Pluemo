@@ -11,11 +11,13 @@ BUILD_LIST="nestopia gambatte mgba mednafen_supafaust mednafen_pce_fast"
 git clone --depth 1 https://github.com/libretro/libretro-super.git "$WORK"
 cd "$WORK"
 sed -i 's/^export TARGET_ABIS=.*/export TARGET_ABIS="arm64-v8a"/' libretro-config.sh
+sed -i '/build_libretro_generic_makefile_armv7neon/s/^/#/' libretro-build-android-mk.sh
 SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 test -n "$SDK_ROOT"
 export ANDROID_NDK_HOME="$SDK_ROOT/ndk/27.2.12479018"
 export NDK_HOME="$ANDROID_NDK_HOME"
 export PATH="$ANDROID_NDK_HOME:$PATH"
+export JOBS=2
 test -x "$ANDROID_NDK_HOME/ndk-build"
 
 ./libretro-fetch.sh $CORE_LIST
