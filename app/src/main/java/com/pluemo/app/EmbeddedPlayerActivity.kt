@@ -108,8 +108,8 @@ class EmbeddedPlayerActivity : ComponentActivity() {
         dpad.addView(control("▼") { setDpad(0f, 1f) })
         bar.addView(dpad, LinearLayout.LayoutParams(0, -2, 1f))
         val actions = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL }
-        actions.addView(keyControl("B", 'x'.code))
-        actions.addView(keyControl("A", 'z'.code))
+        actions.addView(keyControl("B", KeyEvent.KEYCODE_BUTTON_B))
+        actions.addView(keyControl("A", KeyEvent.KEYCODE_BUTTON_A))
         bar.addView(actions, LinearLayout.LayoutParams(0, -2, 1f))
         bar.addView(control("Ⅱ") { finish() })
         return bar
@@ -156,21 +156,19 @@ class EmbeddedPlayerActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val key = when (event.keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> { setDpad(dpadX, if (event.action == KeyEvent.ACTION_UP) 0f else -1f); return true }
-            KeyEvent.KEYCODE_DPAD_DOWN -> { setDpad(dpadX, if (event.action == KeyEvent.ACTION_UP) 0f else 1f); return true }
-            KeyEvent.KEYCODE_DPAD_LEFT -> { setDpad(if (event.action == KeyEvent.ACTION_UP) 0f else -1f, dpadY); return true }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> { setDpad(if (event.action == KeyEvent.ACTION_UP) 0f else 1f, dpadY); return true }
-            KeyEvent.KEYCODE_BUTTON_A -> 'z'.code
-            KeyEvent.KEYCODE_BUTTON_B -> 'x'.code
-            KeyEvent.KEYCODE_BUTTON_X -> 'a'.code
-            KeyEvent.KEYCODE_BUTTON_Y -> 's'.code
-            KeyEvent.KEYCODE_BUTTON_START -> 13
-            KeyEvent.KEYCODE_BUTTON_SELECT -> 32
-            else -> return super.dispatchKeyEvent(event)
+        val supported = setOf(
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,
+            KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT
+        )
+        if (event.keyCode in supported) {
+            LibretroDroidSession.sendKeyEvent(event.action, event.keyCode)
+            return true
         }
-        LibretroDroidSession.sendKeyEvent(event.action, key)
-        return true
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
