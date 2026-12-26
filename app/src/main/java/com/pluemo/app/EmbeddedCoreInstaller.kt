@@ -14,7 +14,8 @@ object EmbeddedCoreInstaller {
         val abi = Build.SUPPORTED_ABIS.firstOrNull { it == "arm64-v8a" }
             ?: throw IllegalStateException("This build currently includes arm64-v8a emulator cores only.")
         require(coreFileName.matches(Regex("[A-Za-z0-9_]+\\.so"))) { "Invalid emulator core name." }
-        val targetDir = File(context.filesDir, "emulator/cores/$abi").apply { mkdirs() }
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
+        val targetDir = File(context.filesDir, "emulator/cores/$abi/$version").apply { mkdirs() }
         val target = File(targetDir, coreFileName)
         if (target.isFile && target.length() > 4096L) return target
         val temporary = File(targetDir, "$coreFileName.tmp")
