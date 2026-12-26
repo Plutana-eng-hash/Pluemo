@@ -251,7 +251,7 @@ private fun HomeScreen(games: List<GameEntry>, onLibrary: () -> Unit, onImport: 
         items(ConsoleCatalog.systems.filter { it.coreFileName != null }) { system ->
             Row(Modifier.fillMaxWidth().clickable { onConsole(system) }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(system.name, color = Paper, modifier = Modifier.weight(1f))
-                Text("RetroArch ›", color = Mint, fontSize = 12.sp)
+                Text("Built-in ›", color = Mint, fontSize = 12.sp)
             }
         }
     }
