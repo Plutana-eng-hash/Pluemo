@@ -33,10 +33,18 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
+          packages: platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018
 
-      - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+      - name: Restore native emulator build cache
+        id: emulator-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/libretro-super
+            ${{ runner.temp }}/LibretroDroid
+          key: ${{ runner.os }}-pluemo-cores-v2-ndk27-${{ hashFiles('.github/scripts/build-emulator-cores.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-pluemo-cores-v2-ndk27-
 
       - name: Build emulator cores from upstream source
         run: bash .github/scripts/build-emulator-cores.sh
@@ -47,17 +55,8 @@ jobs:
           gradle-version: "8.9"
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
-      - name: Run unit tests
-        run: gradle testDebugUnitTest --stacktrace
-
-      - name: Run Android lint
-        run: gradle lintDebug --stacktrace
-
-      - name: Build installable debug APK
-        run: gradle assembleDebug --stacktrace
-
-      - name: Build release variant
-        run: gradle assembleRelease --stacktrace
+      - name: Test, lint, and build both APKs
+        run: gradle testDebugUnitTest lintDebug assembleDebug assembleRelease --parallel --build-cache --stacktrace
 
       - name: Verify APK outputs and generate checksums
         shell: bash
