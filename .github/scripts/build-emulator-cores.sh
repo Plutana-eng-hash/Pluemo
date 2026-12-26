@@ -6,7 +6,7 @@ TEMP_ROOT="${RUNNER_TEMP:-/tmp}"
 WORK="$TEMP_ROOT/libretro-super"
 LIBRETRODROID="$TEMP_ROOT/LibretroDroid"
 CORE_LIST="nestopia gambatte mgba mednafen_supafaust mednafen_pce_fast gearsystem blastem"
-BUILD_LIST="nestopia gambatte mgba mednafen_supafaust mednafen_pce_fast"
+BUILD_LIST="nestopia gambatte mednafen_supafaust mednafen_pce_fast"
 
 git clone --depth 1 https://github.com/libretro/libretro-super.git "$WORK"
 cd "$WORK"
@@ -22,6 +22,20 @@ test -x "$ANDROID_NDK_HOME/ndk-build"
 
 ./libretro-fetch.sh $CORE_LIST
 ./libretro-build-android-mk.sh $BUILD_LIST
+
+# mGBA uses CMake for its Libretro core rather than an Android.mk project.
+MGBA_BUILD="$WORK/build-mgba-android"
+cmake -S "$WORK/libretro-mgba" -B "$MGBA_BUILD" -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_LIBRETRO=ON -DBUILD_QT=OFF -DBUILD_SDL=OFF \
+  -DBUILD_TEST=OFF -DBUILD_SUITE=OFF -DBUILD_PERF=OFF -DBUILD_CINEMA=OFF \
+  -DENABLE_SCRIPTING=OFF -DDISABLE_DEPS=ON \
+  -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384"
+cmake --build "$MGBA_BUILD" --target mgba_libretro --parallel 2
+MGBA_CORE="$(find "$MGBA_BUILD" -type f -name '*mgba_libretro*.so' -print -quit)"
+test -s "$MGBA_CORE"
+cp "$MGBA_CORE" "$WORK/dist/android/arm64-v8a/mgba_libretro_android.so"
 
 # Gearsystem uses a nested Android.mk project.
 (cd "$WORK/libretro-gearsystem/platforms/libretro/jni" && ndk-build APP_ABI=arm64-v8a -j2)
