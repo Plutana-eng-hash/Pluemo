@@ -258,22 +258,52 @@ private fun HomeScreen(games: List<GameEntry>, onLibrary: () -> Unit, onImport: 
 }
 @Composable
 private fun LibraryScreen(games: List<GameEntry>, onImport: () -> Unit, onOpen: (GameEntry) -> Unit, onRemove: (GameEntry) -> Unit) {
+    var search by remember { mutableStateOf("") }
+    val filteredGames = remember(games, search) {
+        val needle = search.trim().lowercase()
+        if (needle.isEmpty()) games
+        else games.filter { it.name.lowercase().contains(needle) || it.console.lowercase().contains(needle) }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(24.dp))
         Text("YOUR LIBRARY", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         Text("The collection", color = Paper, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-        Text("${games.size} imported games", color = Muted)
-        Spacer(Modifier.height(18.dp))
-        if (games.isEmpty()) EmptyPanel("Your shelf is waiting", "Add legally obtained homebrew, public-domain, or rights-cleared games from your device.", "＋ Import a game", onImport)
-        else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(games, key = { it.uri }) { game ->
-                Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).clickable { onOpen(game) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(44.dp).background(PanelAlt, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Text("▣", color = Mint, fontSize = 20.sp) }
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(game.name, color = Paper, fontWeight = FontWeight.SemiBold, maxLines = 1); Text(game.console, color = Muted, fontSize = 12.sp) }
-                    TextButton(onClick = { onRemove(game) }) { Text("Remove", color = Color(0xFFFF9B9B)) }
+        Text("${filteredGames.size} of ${games.size} games", color = Muted)
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Search games or consoles") },
+            singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Paper,
+                unfocusedTextColor = Paper,
+                focusedBorderColor = Mint,
+                unfocusedBorderColor = Muted,
+                focusedLabelColor = Mint,
+                unfocusedLabelColor = Muted
+            )
+        )
+        Spacer(Modifier.height(14.dp))
+        if (games.isEmpty()) {
+            EmptyPanel("Your shelf is waiting", "Add legally obtained homebrew, public-domain, or rights-cleared games from your device.", "＋ Import a game", onImport)
+        } else if (filteredGames.isEmpty()) {
+            EmptyPanel("No matching games", "Try a different title or console name.", "Clear search", { search = "" })
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                items(filteredGames, key = { it.uri }) { game ->
+                    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).clickable { onOpen(game) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(44.dp).background(PanelAlt, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Text("▣", color = Mint, fontSize = 20.sp) }
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(game.name, color = Paper, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(game.console, color = Muted, fontSize = 12.sp)
+                        }
+                        TextButton(onClick = { onRemove(game) }) { Text("Remove", color = Color(0xFFFF9B9B)) }
+                    }
                 }
+                item { OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("＋ Import another game") } }
             }
-            item { OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("＋ Import another game") } }
         }
     }
 }
