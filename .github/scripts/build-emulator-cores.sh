@@ -6,7 +6,7 @@ TEMP_ROOT="${RUNNER_TEMP:-/tmp}"
 WORK="$TEMP_ROOT/libretro-super"
 LIBRETRODROID="$TEMP_ROOT/LibretroDroid"
 CORE_LIST="nestopia gambatte mgba mednafen_supafaust mednafen_pce_fast gearsystem blastem"
-BUILD_LIST="nestopia gambatte mgba mednafen_supafaust mednafen_pce_fast gearsystem"
+BUILD_LIST="nestopia gambatte mgba mednafen_supafaust mednafen_pce_fast"
 
 git clone --depth 1 https://github.com/libretro/libretro-super.git "$WORK"
 cd "$WORK"
@@ -19,9 +19,11 @@ export PATH="$ANDROID_NDK_HOME:$PATH"
 test -x "$ANDROID_NDK_HOME/ndk-build"
 
 ./libretro-fetch.sh $CORE_LIST
-# Gearsystem lives under platforms/libretro/jni rather than the default jni directory.
-sed -i '/if \[ $core = "lowresnx" \]/i\\\tif [ $core = "gearsystem" ]; then path="platforms/libretro/jni"; fi' libretro-build-android-mk.sh
 ./libretro-build-android-mk.sh $BUILD_LIST
+
+# Gearsystem uses a nested Android.mk project.
+(cd "$WORK/libretro-gearsystem/platforms/libretro/jni" && ndk-build APP_ABI=arm64-v8a -j2)
+cp "$WORK/libretro-gearsystem/platforms/libretro/libs/arm64-v8a/libretro.so" "$WORK/dist/android/arm64-v8a/gearsystem_libretro_android.so"
 
 # BlastEm has a dedicated Android NDK make target rather than an ndk-build project.
 BLASTEM_NDK_LLVM="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
