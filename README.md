@@ -6,20 +6,20 @@ Pluemo is a dark, mobile-first Android retro-game library and homebrew discovery
 
 ## Features
 
-- Simplified dark Compose interface with Home, Games, Store, and More navigation; diagnostics and settings live under More.
+- Dark Compose interface with Home, Games, Store, and More navigation; diagnostics and settings live under More.
 - Console catalogue for NES, Game Boy/Color, GBA, SNES, Mega Drive/Genesis, Master System, Game Gear, PC Engine, PlayStation, Nintendo 64, Atari 2600/7800/Lynx, WonderSwan, Neo Geo Pocket, ColecoVision, MSX, and Virtual Boy.
-- Android document picker import with persistable URI access, duplicate checks, supported-extension checks, and 512 MiB limit.
+- Android document picker import with persistable URI access, duplicate checks, supported-extension checks, and a 512 MiB limit.
 - Homebrew discovery links to itch.io's homebrew tag and RetroSouls.
-- Direct HTTPS ROM file downloads through Android DownloadManager. A user must affirm they have download/use permission. Completed files are copied into Pluemo's private storage and added to the library when the user selects **Check downloads & add completed games**.
+- Direct HTTPS ROM file downloads through Android DownloadManager. The user must affirm they have download/use permission. Completed files are copied into Pluemo's private storage and added to the library when the user selects **Check downloads & add completed games**.
 - Download queue tracking, failed/pending/completed reporting, and download/import diagnostics.
 - Debug console with up to 500 recent events, Android logcat output, and a **Copy all logs** action.
 - Android Back navigation returns to Home, then shows an exit confirmation. Settings also has an explicit Exit app action.
 - Play handoff for NES, Game Boy, GBA, SNES, Mega Drive, Master System, Game Gear, and PC Engine through mapped RetroArch cores.
-- GitHub Actions unit tests and debug APK artifact build.
+- GitHub Actions runs unit tests and Android lint, builds debug and release variants, and uploads APKs with SHA-256 checksums.
 
 ## Important emulator limitation
 
-**Pluemo uses RetroArch as an external runtime.** Install RetroArch separately, open it, and install the required core through **Online Updater → Core Downloader**. Pluemo then copies the selected ROM into shared Downloads/Pluemo storage and starts RetroArch's documented Android activity with the ROM path and mapped core path. Actual launch depends on the selected core being installed, RetroArch storage access being granted, and the ROM being compatible. Pluemo does not silently install third-party APKs or place executable core libraries inside another app's private sandbox.
+**Pluemo uses RetroArch as an external runtime.** Install RetroArch separately, open it, and install the required core through **Online Updater → Core Downloader**. Pluemo then copies the selected ROM into shared Downloads/Pluemo storage and starts RetroArch's Android activity with the ROM path and mapped core path. Actual launch depends on the selected core being installed, RetroArch storage access being granted, and the ROM being compatible. Pluemo does not silently install third-party APKs or place executable core libraries inside another app's private sandbox.
 
 | System | File catalogue | Runtime |
 |---|---|---|
@@ -61,17 +61,29 @@ The [Libretro license overview](https://docs.libretro.com/development/licenses/)
 
 Requirements: JDK 17, Android SDK platform 35, build-tools 35.0.0, and Gradle 8.9.
 
-Run `gradle testDebugUnitTest` and `gradle assembleDebug`.
+Run:
+```bash
+gradle testDebugUnitTest
+gradle lintDebug
+gradle assembleDebug
+gradle assembleRelease
+```
 
-APK output: app/build/outputs/apk/debug/app-debug.apk.
+APK outputs:
+- Installable debug APK: `app/build/outputs/apk/debug/app-debug.apk`
+- Unsigned release APK: `app/build/outputs/apk/release/app-release-unsigned.apk`
 
-## GitHub Actions APK
+The release variant is currently unsigned. Sign it with your own protected release key before distributing it as an installable production update. Never commit signing keys or passwords.
+
+## GitHub Actions APKs
 
 1. Open the [Actions tab](https://github.com/Plutana-eng-hash/Pluemo/actions).
 2. Open the latest successful **Android APK** run.
-3. Download the **pluemo-debug-apk** artifact and extract app-debug.apk.
+3. Download the `pluemo-android-apks` artifact.
+4. Extract `Pluemo-debug.apk` to install the debug build, or use `Pluemo-release-unsigned.apk` as the release build input for your signing process.
+5. Verify either APK with the included `SHA256SUMS.txt` file if desired.
 
-The workflow builds an unsigned debug APK. A production release should be signed using protected repository secrets; never commit signing keys.
+The workflow runs on pushes to main/master, pull requests, manual dispatch, and version tags matching `v*`. Artifacts are retained for 30 days.
 
 ## Version
 
