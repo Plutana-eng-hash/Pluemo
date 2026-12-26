@@ -5,8 +5,8 @@ ROOT="${GITHUB_WORKSPACE:-$(pwd)}"
 TEMP_ROOT="${RUNNER_TEMP:-/tmp}"
 WORK="$TEMP_ROOT/libretro-super"
 LIBRETRODROID="$TEMP_ROOT/LibretroDroid"
-CORE_LIST="nestopia gambatte mgba mednafen_supafaust mednafen_pce_fast gearsystem blastem"
-GENERIC_CORE_LIST="nestopia gambatte mednafen_supafaust mednafen_pce_fast"
+CORE_LIST="nestopia gambatte mgba mednafen_supafaust mednafen_pce_fast gearsystem genesis_plus_gx"
+GENERIC_CORE_LIST="nestopia gambatte mednafen_supafaust mednafen_pce_fast genesis_plus_gx"
 
 # GitHub-hosted Linux runners expose four vCPUs. Use them instead of the old
 # hard-coded two-worker build, while keeping each native build incremental.
@@ -63,7 +63,7 @@ for core in $GENERIC_CORE_LIST; do
 done
 if [ -n "$MISSING_GENERIC" ]; then
   echo "Building missing generic cores:$MISSING_GENERIC"
-  ./libretro-build-android-mk.sh $MISSING_GENERIC
+  for core in $MISSING_GENERIC; do\n    ./libretro-build-android-mk.sh "$core"\n  done
 fi
 
 # mGBA uses CMake; configure/build it only when its final shared library is absent.
