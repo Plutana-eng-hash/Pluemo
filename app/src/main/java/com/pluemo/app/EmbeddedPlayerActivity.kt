@@ -15,6 +15,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.libretrodroid.session.LibretroDroidSession
+import com.swordfish.libretrodroid.session.InitialState
 import com.swordfish.libretrodroid.session.SessionConfig
 import com.swordfish.libretrodroid.session.SessionState
 import kotlinx.coroutines.launch
@@ -62,7 +63,7 @@ class EmbeddedPlayerActivity : ComponentActivity() {
                 preferLowLatencyAudio = true,
                 rumbleEventsEnabled = true
             )
-            LibretroDroidSession.create(config, initialSram = loadSram())
+            LibretroDroidSession.create(config, initialSram = loadSram(), initialState = loadSaveState())
             sessionCreated = true
             surface.post {
                 try {
@@ -181,6 +182,13 @@ class EmbeddedPlayerActivity : ComponentActivity() {
         return super.onGenericMotionEvent(event)
     }
 
+    private fun loadSaveState(): InitialState? {
+        val file = File(EmbeddedCoreInstaller.saveDirectory(this), "${File(gamePath).name}.state")
+        val data = file.takeIf { it.isFile && it.length() in 1..(64L * 1024L * 1024L) }?.readBytes() ?: return null
+        PluemoDebug.add("Restoring saved state: $gameName (${data.size} bytes)")
+        return InitialState(data)
+    }
+
     private fun loadSram(): ByteArray? {
         val file = File(EmbeddedCoreInstaller.saveDirectory(this), "${File(gamePath).name}.srm")
         return file.takeIf { it.isFile && it.length() in 1..(16L * 1024L * 1024L) }?.readBytes()
@@ -194,6 +202,11 @@ class EmbeddedPlayerActivity : ComponentActivity() {
                 if (data.isNotEmpty()) {
                     File(EmbeddedCoreInstaller.saveDirectory(this@EmbeddedPlayerActivity), "${File(gamePath).name}.srm").writeBytes(data)
                     PluemoDebug.add("Saved game SRAM: $gameName (${data.size} bytes)")
+                }
+                val state = LibretroDroidSession.serializeState()
+                if (state.isNotEmpty() && state.size <= 64 * 1024 * 1024) {
+                    File(EmbeddedCoreInstaller.saveDirectory(this@EmbeddedPlayerActivity), "${File(gamePath).name}.state").writeBytes(state)
+                    PluemoDebug.add("Saved game state: $gameName (${state.size} bytes)")
                 }
             } catch (error: Exception) {
                 PluemoDebug.add("SRAM save failed for $gameName: ${error.message}")
