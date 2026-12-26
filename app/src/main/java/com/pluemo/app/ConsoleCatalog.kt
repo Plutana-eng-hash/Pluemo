@@ -15,7 +15,7 @@ object ConsoleCatalog {
         ConsoleSystem("snes", "Super Nintendo", "Nintendo", setOf("sfc", "smc", "swc", "fig"), SupportStatus.BUNDLED, "16-bit cartridge games", "mednafen_supafaust_libretro_android.so"),
         ConsoleSystem("megadrive", "Mega Drive / Genesis", "Sega", setOf("md", "gen", "smd"), SupportStatus.BUNDLED, "16-bit cartridge games", "blastem_libretro_android.so"),
         ConsoleSystem("mastersystem", "Master System", "Sega", setOf("sms", "sg"), SupportStatus.BUNDLED, "8-bit console games", "gearsystem_libretro_android.so"),
-        ConsoleSystem("gamegear", "Game Gear", "Sega", setOf("gg"), SupportStatus.BUNDLED, "Portable 8-bit games", "genesis_plus_gx_libretro_android.so"),
+        ConsoleSystem("gamegear", "Game Gear", "Sega", setOf("gg"), SupportStatus.BUNDLED, "Portable 8-bit games", "gearsystem_libretro_android.so"),
         ConsoleSystem("pcengine", "PC Engine / TurboGrafx-16", "NEC", setOf("pce"), SupportStatus.BUNDLED, "16-bit-era HuCard games", "mednafen_pce_fast_libretro_android.so"),
         ConsoleSystem("ps1", "PlayStation", "Sony", setOf("cue", "chd", "pbp"), SupportStatus.PLANNED, "Disc images; core integration not yet available"),
         ConsoleSystem("n64", "Nintendo 64", "Nintendo", setOf("n64", "z64", "v64"), SupportStatus.PLANNED, "3D console; core integration not yet available"),
