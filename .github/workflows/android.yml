@@ -42,12 +42,24 @@ jobs:
           path: |
             ${{ runner.temp }}/libretro-super
             ${{ runner.temp }}/LibretroDroid
-          key: ${{ runner.os }}-pluemo-cores-v2-ndk27-${{ hashFiles('.github/scripts/build-emulator-cores.sh') }}
+          key: ${{ runner.os }}-pluemo-cores-v3-ndk27-${{ hashFiles('.github/scripts/build-emulator-cores.sh') }}
           restore-keys: |
             ${{ runner.os }}-pluemo-cores-v2-ndk27-
+            ${{ runner.os }}-pluemo-cores-v3-ndk27-
 
       - name: Build emulator cores from upstream source
         run: bash .github/scripts/build-emulator-cores.sh
+
+      # Save even when native compilation fails. The next run can resume from
+      # cached source trees and already completed core binaries/object files.
+      - name: Save partial native emulator cache
+        if: always() && steps.emulator-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ runner.temp }}/libretro-super
+            ${{ runner.temp }}/LibretroDroid
+          key: ${{ runner.os }}-pluemo-cores-v3-ndk27-${{ hashFiles('.github/scripts/build-emulator-cores.sh') }}
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
