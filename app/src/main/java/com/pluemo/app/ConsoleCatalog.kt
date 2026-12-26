@@ -13,7 +13,7 @@ object ConsoleCatalog {
         ConsoleSystem("gb", "Game Boy / Color", "Nintendo", setOf("gb", "gbc", "dmg"), SupportStatus.BUNDLED, "Handheld 8-bit games", "gambatte_libretro_android.so"),
         ConsoleSystem("gba", "Game Boy Advance", "Nintendo", setOf("gba"), SupportStatus.BUNDLED, "32-bit handheld games", "mgba_libretro_android.so"),
         ConsoleSystem("snes", "Super Nintendo", "Nintendo", setOf("sfc", "smc", "swc", "fig"), SupportStatus.BUNDLED, "16-bit cartridge games", "mednafen_supafaust_libretro_android.so"),
-        ConsoleSystem("megadrive", "Mega Drive / Genesis", "Sega", setOf("md", "gen", "smd"), SupportStatus.BUNDLED, "16-bit cartridge games", "blastem_libretro_android.so"),
+        ConsoleSystem("megadrive", "Mega Drive / Genesis", "Sega", setOf("md", "gen", "smd"), SupportStatus.BUNDLED, "16-bit cartridge games", "genesis_plus_gx_libretro_android.so"),
         ConsoleSystem("mastersystem", "Master System", "Sega", setOf("sms", "sg"), SupportStatus.BUNDLED, "8-bit console games", "gearsystem_libretro_android.so"),
         ConsoleSystem("gamegear", "Game Gear", "Sega", setOf("gg"), SupportStatus.BUNDLED, "Portable 8-bit games", "gearsystem_libretro_android.so"),
         ConsoleSystem("pcengine", "PC Engine / TurboGrafx-16", "NEC", setOf("pce"), SupportStatus.BUNDLED, "16-bit-era HuCard games", "mednafen_pce_fast_libretro_android.so"),
