@@ -8,7 +8,7 @@ LIBRETRODROID="$TEMP_ROOT/LibretroDroid"
 CORE_LIST="nestopia gambatte mgba mednafen_supafaust mednafen_pce_fast gearsystem blastem"
 BUILD_LIST="nestopia gambatte mednafen_supafaust mednafen_pce_fast"
 
-git clone --depth 1 https://github.com/libretro/libretro-super.git "$WORK"
+if [ ! -d "$WORK/.git" ]; then git clone --depth 1 https://github.com/libretro/libretro-super.git "$WORK"; fi
 cd "$WORK"
 sed -i 's/^export TARGET_ABIS=.*/export TARGET_ABIS="arm64-v8a"/' libretro-config.sh
 sed -i '/build_libretro_generic_makefile_armv7neon/s/^/#/' libretro-build-android-mk.sh
@@ -20,8 +20,17 @@ export PATH="$ANDROID_NDK_HOME:$PATH"
 export JOBS=2
 test -x "$ANDROID_NDK_HOME/ndk-build"
 
+# Reuse cached core source trees and compiled .so files when present.
 ./libretro-fetch.sh $CORE_LIST
 
+CORE_OUTPUT="$WORK/dist/android/arm64-v8a"
+mkdir -p "$CORE_OUTPUT"
+NEEDS_CORE_BUILD=0
+for core in $CORE_LIST; do
+  if [ ! -s "$CORE_OUTPUT/${core}_libretro_android.so" ]; then NEEDS_CORE_BUILD=1; fi
+done
+
+if [ "$NEEDS_CORE_BUILD" -eq 1 ]; then
 # Mark all NDK-built core libraries as compatible with Android 15+ 16 KB pages.
 while IFS= read -r app_mk; do
   grep -q "APP_SUPPORT_FLEXIBLE_PAGE_SIZES" "$app_mk" || echo "APP_SUPPORT_FLEXIBLE_PAGE_SIZES := true" >> "$app_mk"
@@ -52,6 +61,9 @@ cp "$WORK/libretro-gearsystem/platforms/libretro/libs/arm64-v8a/libretro.so" "$W
 BLASTEM_NDK_LLVM="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
 make -C "$WORK/libretro-blastem" -f Makefile.libretro platform=android-arm64 NDK_LLVM="$BLASTEM_NDK_LLVM" ANDROID_API=26 LDFLAGS="-Wl,-z,max-page-size=16384" -j2 core
 cp "$WORK/libretro-blastem/blastem_libretro_android.so" "$WORK/dist/android/arm64-v8a/blastem_libretro_android.so"
+else
+  echo "All bundled emulator cores restored from Actions cache; skipping native compilation."
+fi
 
 DEST="$ROOT/app/src/main/assets/cores/arm64-v8a"
 mkdir -p "$DEST"
@@ -61,7 +73,7 @@ for core in $CORE_LIST; do
   cp "$file" "$DEST/"
 done
 
-git clone --depth 1 --branch 0.13.2 https://github.com/Swordfish90/LibretroDroid.git "$LIBRETRODROID"
+if [ ! -d "$LIBRETRODROID/.git" ]; then git clone --depth 1 --branch 0.13.2 https://github.com/Swordfish90/LibretroDroid.git "$LIBRETRODROID"; fi
 
 MANIFEST="$ROOT/EMULATOR_SOURCE_MANIFEST.txt"
 {
